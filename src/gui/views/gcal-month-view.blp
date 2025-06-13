@@ -26,15 +26,37 @@ template $GcalMonthView: Widget {
     scroll => $on_discrete_scroll_controller_scroll_cb(template) not-swapped;
   }
 
-  GestureClick {
-    button: 1;
-    pressed => $on_click_gesture_pressed_cb(template) not-swapped;
-    released => $on_click_gesture_released_cb(template) not-swapped;
+  GestureDrag scroll_drag_gesture {
+    touch-only: true;
+    exclusive: true;
+    propagation-phase: capture;
+    drag-begin => $on_scroll_drag_gesture_begin_cb(template) not-swapped;
+    drag-update => $on_scroll_drag_gesture_drag_cb(template) not-swapped;
   }
 
-  EventControllerMotion motion_controller {
-    propagation-phase: none;
-    motion => $on_motion_controller_motion_cb(template) not-swapped;
+  GestureSwipe scroll_swipe_gesture {
+    touch-only: true;
+    exclusive: true;
+    propagation-phase: capture;
+    swipe => $on_scroll_swipe_gesture_swipe_cb(template) not-swapped;
+  }
+
+  GestureLongPress select_long_press_gesture {
+    touch-only: true;
+    exclusive: true;
+    cancelled => $on_select_long_press_gesture_cancelled_cb(template) not-swapped;
+    pressed => $on_select_long_press_gesture_pressed_cb(template) not-swapped;
+  }
+
+  GestureClick select_click_gesture {
+    exclusive: true;
+    pressed => $on_select_click_gesture_pressed_cb(template) not-swapped;
+  }
+
+  GestureDrag select_drag_gesture {
+    exclusive: true;
+    drag-update => $on_select_drag_gesture_drag_cb(template) not-swapped;
+    drag-end => $on_select_drag_gesture_end_cb(template) not-swapped;
   }
 
   [header]
