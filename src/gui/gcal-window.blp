@@ -6,7 +6,7 @@ template $GcalWindow: Adw.ApplicationWindow {
   default-width: 800;
   default-height: 600;
   width-request: 360;
-  height-request: 600;
+  height-request: 300;
 
   ShortcutController {
     Shortcut {
@@ -334,15 +334,12 @@ template $GcalWindow: Adw.ApplicationWindow {
 
     setters {
       split_view.collapsed: true;
-      view_switcher_bin.visible: false;
+      view_switcher_bin.child: view_switcher_narrow;
       previous_date_button.visible: false;
       next_date_button.visible: false;
       split_view.show-sidebar: false;
       sidebar_button.visible: false;
-      header_bar.title-widget: null;
-      navigation_button_title.active: false;
       week_page.visible: false;
-      month_page.visible: false;
       agenda_page.visible: true;
     }
   }
