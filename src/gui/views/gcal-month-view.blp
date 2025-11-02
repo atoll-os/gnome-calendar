@@ -1,4 +1,5 @@
 using Gtk 4.0;
+using Adw 1;
 
 template $GcalMonthView: Widget {
   overflow: hidden;
@@ -68,48 +69,68 @@ template $GcalMonthView: Widget {
       "view",
     ]
 
-    homogeneous: true;
+    orientation: vertical;
 
-    Label label_0 {
-      margin-start: 12;
+    Adw.BreakpointBin {
+      height-request: 1;
+      width-request: 1;
       hexpand: true;
-      xalign: 0.0;
+
+      child: Adw.Bin {};
+
+      Adw.Breakpoint {
+        condition ("max-width: 630sp")
+
+        setters {
+          template.narrow: true;
+        }
+      }
     }
 
-    Label label_1 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
-    }
+    Box {
+      homogeneous: true;
 
-    Label label_2 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
-    }
+      Label label_0 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
 
-    Label label_3 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
-    }
+      Label label_1 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
 
-    Label label_4 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
-    }
+      Label label_2 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
 
-    Label label_5 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
-    }
+      Label label_3 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
 
-    Label label_6 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
+      Label label_4 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
+
+      Label label_5 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
+
+      Label label_6 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
     }
   }
 }

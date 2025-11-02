@@ -44,7 +44,7 @@ template $GcalEventWidget: Widget {
         request-mode: width-for-height;
 
         Label {
-          label: bind timestamp_label.label no-sync-create;
+          label: bind timestamp_label.label;
           xalign: 0.0;
 
           styles [
@@ -78,6 +78,7 @@ template $GcalEventWidget: Widget {
 
         styles [
           "dimmed",
+          "timestamp-label",
         ]
       }
     }

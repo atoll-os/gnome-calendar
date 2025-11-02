@@ -54,6 +54,8 @@ struct _GcalMonthView
   GtkWidget          *header;
   GtkWidget          *weekday_label[N_WEEKDAYS];
 
+  gboolean            is_narrow;
+
   GtkGestureLongPress *select_long_press_gesture;
   GtkGestureClick    *select_click_gesture;
   GtkGestureDrag     *select_drag_gesture;
@@ -110,6 +112,7 @@ enum
   PROP_0,
   PROP_DATE,
   PROP_TIME_DIRECTION,
+  PROP_NARROW,
   N_PROPS,
 };
 
@@ -2145,6 +2148,10 @@ gcal_month_view_get_property (GObject    *object,
       g_value_set_enum (value, GTK_ORIENTATION_VERTICAL);
       break;
 
+    case PROP_NARROW:
+      g_value_set_boolean (value, self->is_narrow);
+      break;
+
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
     }
@@ -2162,6 +2169,10 @@ gcal_month_view_set_property (GObject      *object,
     {
     case PROP_DATE:
       gcal_view_set_date (GCAL_VIEW (self), g_value_get_boxed (value));
+      break;
+
+    case PROP_NARROW:
+      self->is_narrow = g_value_get_boolean (value);
       break;
 
     default:
@@ -2187,6 +2198,9 @@ gcal_month_view_class_init (GcalMonthViewClass *klass)
 
   g_object_class_override_property (object_class, PROP_DATE, "active-date");
   g_object_class_override_property (object_class, PROP_TIME_DIRECTION, "time-direction");
+
+  g_object_class_install_property (object_class, PROP_NARROW, g_param_spec_boolean ("narrow", NULL, NULL, TRUE,
+                                                                                    G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/calendar/ui/views/gcal-month-view.ui");
 
@@ -2282,4 +2296,6 @@ gcal_month_view_init (GcalMonthView *self)
   self->dnd_widget = gcal_create_drop_target_widget ();
   gtk_widget_set_visible (self->dnd_widget, FALSE);
   gtk_widget_set_parent (self->dnd_widget, GTK_WIDGET (self));
+
+  adw_bind_property_to_css_class (G_OBJECT (self), "narrow", GTK_WIDGET (self), "narrow", 0);
 }
