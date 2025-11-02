@@ -555,6 +555,19 @@ on_drag_source_prepare_cb (GtkDragSource   *source,
                            gdouble          y,
                            GcalEventWidget *self)
 {
+  GdkDevice *device;
+  GdkInputSource input_source;
+
+  device = gtk_event_controller_get_current_event_device (GTK_EVENT_CONTROLLER (source));
+  input_source = gdk_device_get_source (device);
+
+  if (input_source == GDK_SOURCE_TOUCHSCREEN)
+    {
+      gtk_drag_source_drag_cancel (source);
+      gtk_gesture_set_state (GTK_GESTURE (source), GTK_EVENT_SEQUENCE_DENIED);
+      return NULL;
+    }
+
   return gdk_content_provider_new_typed (GCAL_TYPE_EVENT_WIDGET, self);
 }
 
