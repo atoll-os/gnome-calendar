@@ -521,6 +521,9 @@ on_click_gesture_release_cb (GtkGestureClick *click_gesture,
   gtk_gesture_set_state (GTK_GESTURE (click_gesture), GTK_EVENT_SEQUENCE_CLAIMED);
   g_signal_emit (self, signals[ACTIVATE], 0);
 
+  if (!self->preview_popover)
+    return;
+
   g_assert (GCAL_IS_EVENT_POPOVER (self->preview_popover));
 
   not_inside_list_box = !gtk_widget_get_ancestor (GTK_WIDGET (self), GTK_TYPE_LIST_BOX);
