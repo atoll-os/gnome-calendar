@@ -137,6 +137,7 @@ struct _GcalWindow
   gboolean            rtl;
 
   /* states */
+  gboolean            narrow;
   gboolean            new_event_mode;
 
   NewEventData       *event_creation_data;
@@ -172,6 +173,7 @@ enum
   PROP_ACTIVE_DATE,
   PROP_ACTIVE_VIEW,
   PROP_NEW_EVENT_MODE,
+  PROP_NARROW,
   N_PROPS
 };
 
@@ -816,6 +818,18 @@ set_new_event_mode (GcalWindow *window,
   GCAL_EXIT;
 }
 
+static void
+set_narrow (GcalWindow *self,
+            gboolean    narrow)
+{
+  if (self->narrow == narrow)
+    return;
+
+  self->narrow = narrow;
+
+  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_NARROW]);
+}
+
 /* new-event interaction: second variant */
 static void
 show_new_event_widget (GcalView   *view,
@@ -1279,6 +1293,10 @@ gcal_window_set_property (GObject      *object,
       set_new_event_mode (GCAL_WINDOW (object), g_value_get_boolean (value));
       break;
 
+    case PROP_NARROW:
+      set_narrow (GCAL_WINDOW (object), g_value_get_boolean (value));
+      break;
+
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
     }
@@ -1306,6 +1324,10 @@ gcal_window_get_property (GObject    *object,
 
     case PROP_NEW_EVENT_MODE:
       g_value_set_boolean (value, self->new_event_mode);
+      break;
+
+    case PROP_NARROW:
+      g_value_set_boolean (value, self->narrow);
       break;
 
     default:
@@ -1392,6 +1414,12 @@ gcal_window_class_init (GcalWindowClass *klass)
                                                           "Whether the window is in new-event-mode or not",
                                                           FALSE,
                                                           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+  properties[PROP_NARROW] = g_param_spec_boolean ("narrow",
+                                                  NULL,
+                                                  NULL,
+                                                  FALSE,
+                                                  G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
   g_object_class_install_properties (object_class, N_PROPS, properties);
 
