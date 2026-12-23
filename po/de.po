@@ -1819,8 +1819,95 @@ msgstr "Google Maps"
 msgid "Bing Maps"
 msgstr "Bing Maps"
 
-#~ msgid "Notes"
-#~ msgstr "Notizen"
+#.
+#. * Translators: %a is the short day name, %B is the month name, %-d is the
+#. * day of the month as a number between 1 and 31, and %Y is the year. This
+#. * format string results in dates like "Thu, November 21, 2024".
+#. * More formats can be found on the doc:
+#. * https://docs.gtk.org/glib/method.DateTime.format.html
+#.
+msgid "%a, %B %-d, %Y"
+msgstr "%a, %-d. %B %Y"
+
+msgid "_Set Date"
+msgstr "Datum _übernehmen"
+
+msgid "_Delete"
+msgstr "_Löschen"
+
+msgid "_Edit"
+msgstr "_Bearbeiten"
+
+msgid "Video Conference"
+msgstr "Videokonferenz"
+
+msgid "Notes"
+msgstr "Notizen"
+
+#.
+#. * Translators: %A is the full day name, %B is the month name, %-d is the
+#. * day of the month as a number between 1 and 31, and %Y is the year. This
+#. * format string results in dates like "Thursday, November 21, 2024".
+#. * More formats can be found on the doc:
+#. * https://docs.gtk.org/glib/method.DateTime.format.html
+#.
+msgid "%A, %B %-d, %Y"
+msgstr "%A, %-d. %B %Y"
+
+#. Translators: an event repeats by a rule that Calendar can't put in words
+msgid "By a custom rule"
+msgstr "Nach eigener Regel"
+
+#. Translators: %1$s is how often an event repeats, e.g. "Weekly"
+#, c-format
+msgid "%1$s, %2$u time"
+msgid_plural "%1$s, %2$u times"
+msgstr[0] "%1$s, %2$u-mal"
+msgstr[1] "%1$s, %2$u-mal"
+
+#. Translators: %1$s is how often an event repeats, e.g. "Weekly", and %2$s is a date
+#, c-format
+msgid "%1$s, until %2$s"
+msgstr "%1$s, bis %2$s"
+
+msgid "One Minute Earlier"
+msgstr "Eine Minute früher"
+
+msgid "One Minute Later"
+msgstr "Eine Minute später"
+
+msgid "Hour"
+msgstr "Stunde"
+
+msgid "Minute"
+msgstr "Minute"
+
+msgid "_Set Time"
+msgstr "Uhrzeit _übernehmen"
+
+msgid "_New Event"
+msgstr "_Neuer Termin"
+
+msgid "_Manage Calendars…"
+msgstr "Kalender _verwalten …"
+
+#. Translators: %d is the number of a week, from 1 to 53
+#, c-format
+msgid "Week %d"
+msgstr "Woche %d"
+
+msgid "Show Whole Month"
+msgstr "Ganzen Monat anzeigen"
+
+msgid "Show Only This Week"
+msgstr "Nur diese Woche anzeigen"
+
+#. Translators: %1$s is a day, e.g. "Wednesday December 23"
+#, c-format
+msgid "%1$s, %2$u event"
+msgid_plural "%1$s, %2$u events"
+msgstr[0] "%1$s, %2$u Termin"
+msgstr[1] "%1$s, %2$u Termine"
 
 #, c-format
 #~ msgid "Previous %1$s"
@@ -1846,9 +1933,6 @@ msgstr "Bing Maps"
 #~ msgid "_Calendars"
 #~ msgstr "_Kalender"
 
-#~ msgid "_Manage Calendars…"
-#~ msgstr "Kalender _verwalten …"
-
 #~ msgctxt "shortcut window"
 #~ msgid "Open Calendars Menu"
 #~ msgstr "Kalendermenü öffnen"
@@ -1866,8 +1950,6 @@ msgstr "Bing Maps"
 #~ msgstr "Suchen"
 
 #, c-format
-#~ msgid "Week %d"
-#~ msgstr "Woche %d"
 
 #~ msgid "Default _Calendar"
 #~ msgstr "_Vorgabekalender"
