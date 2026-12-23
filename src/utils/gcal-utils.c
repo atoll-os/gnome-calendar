@@ -1572,3 +1572,18 @@ gcal_create_activate_signal_and_shortcuts (GtkWidgetClass *widget_class,
 
   return signal_id;
 }
+
+/**
+ * gcal_utils_get_map_uri:
+ * @location: where an event takes place
+ *
+ * Returns: (transfer full): the address that opens @location in a map
+ */
+gchar*
+gcal_utils_get_map_uri (const gchar *location)
+{
+  g_autofree gchar *stripped = g_strstrip (g_strdup (location));
+  g_autofree gchar *escaped = g_uri_escape_string (stripped, NULL, FALSE);
+
+  return g_strconcat ("maps:q=", escaped, NULL);
+}
