@@ -42,6 +42,7 @@ tests = [
   'range',
   'range-tree',
   'server',
+  'time-sheet',
   'utils',
   'event-attendee',
 ]

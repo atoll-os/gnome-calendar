@@ -19,7 +19,9 @@
 #define G_LOG_DOMAIN "GcalDateTimeChooser"
 
 #include "gcal-date-chooser-row.h"
+#include "gcal-date-button-row.h"
 #include "gcal-date-time-chooser.h"
+#include "gcal-time-sheet.h"
 #include "gcal-date-time-utils.h"
 #include "gcal-debug.h"
 #include "gcal-time-zone-dialog.h"
@@ -38,6 +40,10 @@ struct _GcalDateTimeChooser
 
   GtkAdjustment *hour_adjustment;
   GtkAdjustment *minute_adjustment;
+
+  GtkWidget      *date_button_row;
+  GtkWidget      *time_button_row;
+  GBindingGroup  *narrow_bindings;
 
   GDateTime      *date_time;
   GcalTimeFormat  time_format;
@@ -387,17 +393,23 @@ on_time_zone_selected_cb (GcalTimeZoneDialog  *dialog,
 }
 
 static void
-on_time_zone_button_clicked_cb (GtkButton           *button,
-                                GcalDateTimeChooser *self)
+present_time_zone_dialog (GcalDateTimeChooser *self)
 {
   AdwDialog *dialog;
 
-  validate_and_normalize_time_entry (self);
-
   dialog = ADW_DIALOG (gcal_time_zone_dialog_new (self->date_time));
   g_signal_connect (dialog, "timezone-selected", G_CALLBACK (on_time_zone_selected_cb), self);
-  gtk_popover_popdown (self->time_popover);
   adw_dialog_present (dialog, GTK_WIDGET (self));
+}
+
+static void
+on_time_zone_button_clicked_cb (GtkButton           *button,
+                                GcalDateTimeChooser *self)
+{
+  validate_and_normalize_time_entry (self);
+
+  gtk_popover_popdown (self->time_popover);
+  present_time_zone_dialog (self);
 }
 
 static void
@@ -493,6 +505,76 @@ on_period_toggle_group_active_changed_cb (GtkWidget           *widget,
   gcal_date_time_chooser_set_date_time (self, new_date_time);
 }
 
+static void
+on_date_button_row_date_selected_cb (GcalDateButtonRow   *row,
+                                     GDateTime           *date,
+                                     GcalDateTimeChooser *self)
+{
+  gcal_date_time_chooser_set_date (self, date);
+}
+
+static void
+on_time_selected_cb (GcalTimeSheet       *sheet,
+                     gint                 hour,
+                     gint                 minute,
+                     GcalDateTimeChooser *self)
+{
+  g_autoptr (GDateTime) new_date_time = NULL;
+
+  new_date_time = g_date_time_new (g_date_time_get_timezone (self->date_time),
+                                   g_date_time_get_year (self->date_time),
+                                   g_date_time_get_month (self->date_time),
+                                   g_date_time_get_day_of_month (self->date_time),
+                                   hour, minute, 0);
+
+  gcal_date_time_chooser_set_date_time (self, new_date_time);
+}
+
+static void
+on_time_button_row_activated_cb (AdwActionRow        *row,
+                                 GcalDateTimeChooser *self)
+{
+  AdwDialog *sheet;
+
+  sheet = gcal_time_sheet_new (gcal_date_time_chooser_get_time_label (self),
+                               g_date_time_get_hour (self->date_time),
+                               g_date_time_get_minute (self->date_time),
+                               self->time_format,
+                               adw_button_content_get_label (self->time_zone_button_content));
+  g_signal_connect_object (sheet, "time-selected", G_CALLBACK (on_time_selected_cb), self, 0);
+  g_signal_connect_object (sheet, "time-zone-activated", G_CALLBACK (present_time_zone_dialog), self, G_CONNECT_SWAPPED);
+  adw_dialog_present (sheet, GTK_WIDGET (self));
+}
+
+
+/*
+ * GtkWidget overrides
+ */
+
+static void
+gcal_date_time_chooser_root (GtkWidget *widget)
+{
+  GcalDateTimeChooser *self = GCAL_DATE_TIME_CHOOSER (widget);
+  GtkRoot *root;
+
+  GTK_WIDGET_CLASS (gcal_date_time_chooser_parent_class)->root (widget);
+
+  /* Only the main window knows whether it is narrow */
+  root = gtk_widget_get_root (widget);
+  if (g_object_class_find_property (G_OBJECT_GET_CLASS (root), "narrow"))
+    g_binding_group_set_source (self->narrow_bindings, root);
+}
+
+static void
+gcal_date_time_chooser_unroot (GtkWidget *widget)
+{
+  GcalDateTimeChooser *self = GCAL_DATE_TIME_CHOOSER (widget);
+
+  g_binding_group_set_source (self->narrow_bindings, NULL);
+
+  GTK_WIDGET_CLASS (gcal_date_time_chooser_parent_class)->unroot (widget);
+}
+
 /*
  * GObject overrides
  */
@@ -503,6 +585,7 @@ gcal_date_time_chooser_dispose (GObject *object)
   GcalDateTimeChooser *self = GCAL_DATE_TIME_CHOOSER (object);
 
   gcal_clear_date_time (&self->date_time);
+  g_clear_object (&self->narrow_bindings);
 
   G_OBJECT_CLASS (gcal_date_time_chooser_parent_class)->dispose (object);
 }
@@ -575,11 +658,15 @@ gcal_date_time_chooser_class_init (GcalDateTimeChooserClass *klass)
   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
+  g_type_ensure (GCAL_TYPE_DATE_BUTTON_ROW);
   g_type_ensure (GCAL_TYPE_DATE_CHOOSER_ROW);
 
   object_class->dispose = gcal_date_time_chooser_dispose;
   object_class->get_property = gcal_date_time_chooser_get_property;
   object_class->set_property = gcal_date_time_chooser_set_property;
+
+  widget_class->root = gcal_date_time_chooser_root;
+  widget_class->unroot = gcal_date_time_chooser_unroot;
 
   /**
    * GcalDateTimeChooser::date-time:
@@ -630,7 +717,9 @@ gcal_date_time_chooser_class_init (GcalDateTimeChooserClass *klass)
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/calendar/ui/event-editor/gcal-date-time-chooser.ui");
 
+  gtk_widget_class_bind_template_child (widget_class, GcalDateTimeChooser, date_button_row);
   gtk_widget_class_bind_template_child (widget_class, GcalDateTimeChooser, date_row);
+  gtk_widget_class_bind_template_child (widget_class, GcalDateTimeChooser, time_button_row);
   gtk_widget_class_bind_template_child (widget_class, GcalDateTimeChooser, time_row);
   gtk_widget_class_bind_template_child (widget_class, GcalDateTimeChooser, time_popover);
   gtk_widget_class_bind_template_child (widget_class, GcalDateTimeChooser, time_zone_button_content);
@@ -638,7 +727,9 @@ gcal_date_time_chooser_class_init (GcalDateTimeChooserClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalDateTimeChooser, hour_adjustment);
   gtk_widget_class_bind_template_child (widget_class, GcalDateTimeChooser, minute_adjustment);
 
+  gtk_widget_class_bind_template_callback (widget_class, on_date_button_row_date_selected_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_date_changed_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_time_button_row_activated_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_time_zone_button_clicked_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_time_row_contains_focus_changed_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_time_popover_shown_cb);
@@ -654,6 +745,12 @@ gcal_date_time_chooser_init (GcalDateTimeChooser *self)
   gtk_widget_init_template (GTK_WIDGET (self));
 
   self->date_time = g_date_time_new_now_local ();
+
+  self->narrow_bindings = g_binding_group_new ();
+  g_binding_group_bind (self->narrow_bindings, "narrow", self->date_button_row, "visible", G_BINDING_SYNC_CREATE);
+  g_binding_group_bind (self->narrow_bindings, "narrow", self->time_button_row, "visible", G_BINDING_SYNC_CREATE);
+  g_binding_group_bind (self->narrow_bindings, "narrow", self->date_row, "visible", G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
+  g_binding_group_bind (self->narrow_bindings, "narrow", self->time_row, "visible", G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
 }
 
 /* Public API */

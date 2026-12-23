@@ -8,6 +8,27 @@ template $GcalDateTimeChooser: Adw.PreferencesGroup {
     editable: bind template.editable;
   }
 
+  $GcalDateButtonRow date_button_row {
+    visible: false;
+    title: bind date_row.title;
+    date: bind date_row.date;
+    date-selected => $on_date_button_row_date_selected_cb(template) not-swapped;
+    sensitive: bind template.editable;
+  }
+
+  Adw.ActionRow time_button_row {
+    visible: false;
+    activatable: true;
+    title: bind time_row.title;
+    subtitle: bind time_row.text;
+    sensitive: bind template.editable;
+    activated => $on_time_button_row_activated_cb(template) not-swapped;
+
+    styles [
+      "property",
+    ]
+  }
+
   Adw.EntryRow time_row {
     title: _("Time");
     editable: bind template.editable;

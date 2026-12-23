@@ -664,3 +664,28 @@ window.narrow-window dialog headerbar button.text-button {
   padding-left: 10px;
   padding-right: 10px;
 }
+
+/* Sheets that ask for a date or a time */
+button.sheet-action {
+  margin: 12px;
+  min-height: 38px;
+}
+
+button.time-step {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+button.time-key {
+  min-height: 38px;
+  min-width: 34px;
+  padding: 5px 0;
+  font-weight: normal;
+  font-feature-settings: "tnum";
+}
+
+button.time-key:checked {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+  font-weight: bold;
+}

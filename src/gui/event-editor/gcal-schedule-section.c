@@ -22,6 +22,7 @@
 
 #include "gcal-context.h"
 #include "gcal-date-selector.h"
+#include "gcal-date-button-row.h"
 #include "gcal-date-chooser-row.h"
 #include "gcal-date-time-chooser.h"
 #include "gcal-debug.h"
@@ -42,12 +43,16 @@ struct _GcalScheduleSection
   AdwViewStack        *schedule_type_stack;
   GcalDateChooserRow  *start_date_row;
   GcalDateChooserRow  *end_date_row;
+  GtkWidget           *start_date_button_row;
+  GtkWidget           *end_date_button_row;
   GcalDateTimeChooser *start_date_time_chooser;
   GcalDateTimeChooser *end_date_time_chooser;
   GtkWidget           *number_of_occurrences_spin;
   GtkWidget           *repeat_combo;
   GtkWidget           *repeat_duration_combo;
   GtkWidget           *until_date_selector;
+
+  GBindingGroup       *narrow_bindings;
 };
 
 /* Desired state of the widgets, computed from GcalEventSchedule.
@@ -376,6 +381,14 @@ on_schedule_type_changed_cb (GtkWidget           *widget,
 }
 
 static void
+on_date_button_row_date_selected_cb (GcalDateButtonRow  *row,
+                                     GDateTime          *date,
+                                     GcalDateChooserRow *date_row)
+{
+  gcal_date_chooser_row_set_date (date_row, date);
+}
+
+static void
 on_start_date_changed_cb (GtkWidget           *widget,
                           GParamSpec          *pspec,
                           GcalScheduleSection *self)
@@ -518,6 +531,34 @@ gcal_schedule_section_event_set_cb (GcalEventEditorSection *section,
 
 
 /*
+ * GtkWidget overrides
+ */
+
+static void
+gcal_schedule_section_root (GtkWidget *widget)
+{
+  GcalScheduleSection *self = GCAL_SCHEDULE_SECTION (widget);
+  GtkRoot *root;
+
+  GTK_WIDGET_CLASS (gcal_schedule_section_parent_class)->root (widget);
+
+  /* Only the main window knows whether it is narrow */
+  root = gtk_widget_get_root (widget);
+  if (g_object_class_find_property (G_OBJECT_GET_CLASS (root), "narrow"))
+    g_binding_group_set_source (self->narrow_bindings, root);
+}
+
+static void
+gcal_schedule_section_unroot (GtkWidget *widget)
+{
+  GcalScheduleSection *self = GCAL_SCHEDULE_SECTION (widget);
+
+  g_binding_group_set_source (self->narrow_bindings, NULL);
+
+  GTK_WIDGET_CLASS (gcal_schedule_section_parent_class)->unroot (widget);
+}
+
+/*
  * GObject overrides
  */
 
@@ -527,6 +568,7 @@ gcal_schedule_section_finalize (GObject *object)
   GcalScheduleSection *self = (GcalScheduleSection *)object;
 
   g_clear_pointer (&self->values, gcal_event_schedule_free);
+  g_clear_object (&self->narrow_bindings);
 
   G_OBJECT_CLASS (gcal_schedule_section_parent_class)->finalize (object);
 }
@@ -538,9 +580,13 @@ gcal_schedule_section_class_init (GcalScheduleSectionClass *klass)
   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
   GcalEventEditorSectionClass *section_class = GCAL_EVENT_EDITOR_SECTION_CLASS (klass);
 
+  g_type_ensure (GCAL_TYPE_DATE_BUTTON_ROW);
   g_type_ensure (GCAL_TYPE_DATE_TIME_CHOOSER);
 
   object_class->finalize = gcal_schedule_section_finalize;
+
+  widget_class->root = gcal_schedule_section_root;
+  widget_class->unroot = gcal_schedule_section_unroot;
 
   section_class->event_set_cb = gcal_schedule_section_event_set_cb;
 
@@ -549,6 +595,8 @@ gcal_schedule_section_class_init (GcalScheduleSectionClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalScheduleSection, schedule_type_stack);
   gtk_widget_class_bind_template_child (widget_class, GcalScheduleSection, start_date_row);
   gtk_widget_class_bind_template_child (widget_class, GcalScheduleSection, end_date_row);
+  gtk_widget_class_bind_template_child (widget_class, GcalScheduleSection, start_date_button_row);
+  gtk_widget_class_bind_template_child (widget_class, GcalScheduleSection, end_date_button_row);
   gtk_widget_class_bind_template_child (widget_class, GcalScheduleSection, start_date_time_chooser);
   gtk_widget_class_bind_template_child (widget_class, GcalScheduleSection, end_date_time_chooser);
   gtk_widget_class_bind_template_child (widget_class, GcalScheduleSection, number_of_occurrences_spin);
@@ -556,6 +604,7 @@ gcal_schedule_section_class_init (GcalScheduleSectionClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalScheduleSection, repeat_duration_combo);
   gtk_widget_class_bind_template_child (widget_class, GcalScheduleSection, until_date_selector);
 
+  gtk_widget_class_bind_template_callback (widget_class, on_date_button_row_date_selected_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_start_date_changed_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_end_date_changed_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_start_date_time_changed_cb);
@@ -572,6 +621,12 @@ gcal_schedule_section_init (GcalScheduleSection *self)
   GcalContext *context = gcal_application_get_context (GCAL_DEFAULT_APPLICATION);
 
   gtk_widget_init_template (GTK_WIDGET (self));
+
+  self->narrow_bindings = g_binding_group_new ();
+  g_binding_group_bind (self->narrow_bindings, "narrow", self->start_date_button_row, "visible", G_BINDING_SYNC_CREATE);
+  g_binding_group_bind (self->narrow_bindings, "narrow", self->end_date_button_row, "visible", G_BINDING_SYNC_CREATE);
+  g_binding_group_bind (self->narrow_bindings, "narrow", self->start_date_row, "visible", G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
+  g_binding_group_bind (self->narrow_bindings, "narrow", self->end_date_row, "visible", G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
 
   g_signal_connect (self->schedule_type_stack,
                     "notify::visible-child-name",

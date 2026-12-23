@@ -1,0 +1,148 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $GcalTimeSheet: Adw.Dialog {
+  content-width: 360;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {}
+
+    content: ScrolledWindow {
+      hscrollbar-policy: never;
+      propagate-natural-height: true;
+
+      child: Box {
+        orientation: vertical;
+        spacing: 12;
+        margin-start: 12;
+        margin-end: 12;
+
+        Box {
+          halign: center;
+          spacing: 12;
+
+          Button {
+            icon-name: "list-remove-symbolic";
+            valign: center;
+            tooltip-text: _("One Minute Earlier");
+            clicked => $on_earlier_button_clicked_cb(template) not-swapped;
+
+            styles [
+              "circular",
+              "time-step",
+              "touch-target",
+            ]
+          }
+
+          Label time_label {
+            accessible-role: status;
+            width-chars: 7;
+
+            styles [
+              "title-1",
+              "numeric",
+            ]
+          }
+
+          Button {
+            icon-name: "list-add-symbolic";
+            valign: center;
+            tooltip-text: _("One Minute Later");
+            clicked => $on_later_button_clicked_cb(template) not-swapped;
+
+            styles [
+              "circular",
+              "time-step",
+              "touch-target",
+            ]
+          }
+        }
+
+        Adw.ToggleGroup period_toggle_group {
+          visible: false;
+          homogeneous: true;
+          notify::active-name => $on_period_changed_cb(template) not-swapped;
+
+          Adw.Toggle {
+            name: "am";
+            label: _("AM");
+          }
+
+          Adw.Toggle {
+            name: "pm";
+            label: _("PM");
+          }
+        }
+
+        Label hour_title {
+          label: _("Hour");
+          xalign: 0;
+
+          styles [
+            "heading",
+          ]
+        }
+
+        Grid hour_grid {
+          accessible-role: group;
+          column-homogeneous: true;
+          column-spacing: 4;
+          row-spacing: 4;
+
+          accessibility {
+            labelled-by: hour_title;
+          }
+        }
+
+        Label minute_title {
+          label: _("Minute");
+          xalign: 0;
+
+          styles [
+            "heading",
+          ]
+        }
+
+        Grid minute_grid {
+          accessible-role: group;
+          column-homogeneous: true;
+          column-spacing: 4;
+          row-spacing: 4;
+
+          accessibility {
+            labelled-by: minute_title;
+          }
+        }
+
+        Button time_zone_button {
+          halign: center;
+          tooltip-text: _("Change Timezone");
+          clicked => $on_time_zone_button_clicked_cb(template) not-swapped;
+
+          child: Adw.ButtonContent time_zone_content {
+            icon-name: "globe-symbolic";
+            can-shrink: true;
+          };
+
+          styles [
+            "flat",
+            "touch-target",
+          ]
+        }
+      };
+    };
+
+    [bottom]
+    Button {
+      label: _("_Set Time");
+      use-underline: true;
+      clicked => $on_set_button_clicked_cb(template) not-swapped;
+
+      styles [
+        "suggested-action",
+        "sheet-action",
+      ]
+    }
+  };
+}
