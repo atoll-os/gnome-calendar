@@ -450,7 +450,10 @@ gcal_event_widget_update_timestamp (GcalEventWidget *self)
       context = gcal_application_get_context (GCAL_DEFAULT_APPLICATION);
       g_autoptr (GDateTime) time = NULL;
 
-      if (self->timestamp_policy == GCAL_TIMESTAMP_POLICY_START)
+      if (self->timestamp_policy == GCAL_TIMESTAMP_POLICY_END && gcal_event_get_all_day (self->event))
+        /* The end of an all-day event is the first day without it */
+        time = g_date_time_add_days (gcal_event_get_date_end (self->event), -1);
+      else if (self->timestamp_policy == GCAL_TIMESTAMP_POLICY_START)
         time = g_date_time_to_local (gcal_event_get_date_start (self->event));
       else
         time = g_date_time_to_local (gcal_event_get_date_end (self->event));
