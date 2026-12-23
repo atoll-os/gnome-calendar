@@ -372,6 +372,7 @@ on_cancel_button_clicked_cb (GtkButton             *button,
     {
       /* Forget the changes, and go back to where the editor was opened */
       set_event (self, self->event, FALSE);
+      adw_dialog_set_follows_content_size (ADW_DIALOG (self), TRUE);
       adw_navigation_view_pop_to_page (ADW_NAVIGATION_VIEW (self->nav_view),
                                        ADW_NAVIGATION_PAGE (self->details_page));
       gtk_widget_grab_focus (self->details_page);

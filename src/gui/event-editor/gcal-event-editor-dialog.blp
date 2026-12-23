@@ -22,6 +22,7 @@ template $GcalEventEditorDialog: Adw.Dialog {
           Button cancel_button {
             use-underline: true;
             label: _("_Cancel");
+            can-shrink: true;
             clicked => $on_cancel_button_clicked_cb(template) not-swapped;
           }
 
@@ -29,6 +30,7 @@ template $GcalEventEditorDialog: Adw.Dialog {
           Button done_button {
             use-underline: true;
             label: _("_Done");
+            can-shrink: true;
             action-name: "event-editor.save";
 
             styles [
