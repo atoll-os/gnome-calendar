@@ -1185,23 +1185,46 @@ on_drop_target_drop_cb (GtkDropTarget *target,
 }
 
 static gboolean
+try_open_event_by_uuid (GcalWindow  *self,
+                        const gchar *uuid)
+{
+  GList *widgets;
+
+  /* The month view has no widgets while it is hidden */
+  if (self->narrow)
+    {
+      GcalCompactMonth *month = gcal_agenda_view_get_month (GCAL_AGENDA_VIEW (self->agenda_view));
+      g_autoptr (GcalEvent) event = gcal_compact_month_find_event (month, uuid);
+
+      if (event)
+        gcal_event_editor_dialog_present_details (self->event_editor, GTK_WIDGET (self), event);
+
+      return event != NULL;
+    }
+
+  widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (self->month_view),
+                                            GCAL_RECURRENCE_MOD_THIS_ONLY,
+                                            uuid);
+  if (!widgets)
+    return FALSE;
+
+  event_activated (NULL, widgets->data, self);
+  g_list_free (widgets);
+
+  return TRUE;
+}
+
+static gboolean
 schedule_open_edit_dialog_by_uuid (OpenEditDialogData *edit_dialog_data)
 {
-  GcalWindow *window;
-  GList *widgets;
+  GcalWindow *window = edit_dialog_data->window;
 
   /* FIXME Do that in the date chooser too? */
 
-  window = edit_dialog_data->window;
-  widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (window->month_view),
-                                            GCAL_RECURRENCE_MOD_THIS_ONLY,
-                                            edit_dialog_data->uuid);
-  if (widgets != NULL)
+  if (try_open_event_by_uuid (window, edit_dialog_data->uuid))
     {
       window->open_edit_dialog_timeout_id = 0;
 
-      event_activated (NULL, widgets->data, edit_dialog_data->window);
-      g_list_free (widgets);
       g_free (edit_dialog_data->uuid);
       g_free (edit_dialog_data);
 
@@ -1616,21 +1639,11 @@ void
 gcal_window_open_event_by_uuid (GcalWindow  *self,
                                 const gchar *uuid)
 {
-  GList *widgets;
+  /* XXX: show events on month view. In a narrow window the event has a page of its own */
+  if (!self->narrow)
+    adw_view_stack_set_visible_child (self->views_stack, self->month_view);
 
-  /* XXX: show events on month view */
-  adw_view_stack_set_visible_child (self->views_stack, self->month_view);
-
-  widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (self->month_view),
-                                            GCAL_RECURRENCE_MOD_THIS_ONLY,
-                                            uuid);
-
-  if (widgets)
-    {
-      event_activated (NULL, widgets->data, self);
-      g_list_free (widgets);
-    }
-  else
+  if (!try_open_event_by_uuid (self, uuid))
     {
       OpenEditDialogData *edit_dialog_data = g_new0 (OpenEditDialogData, 1);
       edit_dialog_data->window = self;
