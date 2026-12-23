@@ -633,3 +633,34 @@ button.touch-target {
   min-width: 38px;
   min-height: 38px;
 }
+
+/* A narrow window is most likely one on a phone */
+window.narrow-window toolbarview > .bottom-bar actionbar button {
+  min-height: 38px;
+  min-width: 38px;
+}
+
+window.narrow-window toolbarview > .top-bar headerbar button {
+  min-height: 38px;
+  min-width: 38px;
+}
+
+window.narrow-window agenda-view event {
+  min-height: 44px;
+}
+
+/* One line, in the middle */
+window.narrow-window agenda-view event:not(.timed) widget.content {
+  margin-top: 13px;
+  margin-bottom: 13px;
+}
+
+window.narrow-window popover.menu modelbutton {
+  min-height: 38px;
+}
+
+/* Leave room for the title between the buttons */
+window.narrow-window dialog headerbar button.text-button {
+  padding-left: 10px;
+  padding-right: 10px;
+}

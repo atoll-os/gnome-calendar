@@ -147,7 +147,7 @@ template $GcalWindow: Adw.ApplicationWindow {
           "drop-target",
         ]
 
-        sidebar: Adw.ToolbarView {
+        sidebar: Adw.ToolbarView sidebar_view {
           [top]
           Adw.HeaderBar {}
 
@@ -300,14 +300,31 @@ template $GcalWindow: Adw.ApplicationWindow {
             }
 
             [end]
-            Button {
+            Button new_event_button {
               icon-name: "list-add-symbolic";
               action-name: "win.new-event";
               tooltip-text: C_("tooltip", "Add Event");
             }
 
             [end]
-            Button {
+            Button new_event_button_narrow {
+              visible: false;
+              action-name: "win.new-event";
+
+              child: Adw.ButtonContent {
+                label: _("_New Event");
+                use-underline: true;
+                icon-name: "list-add-symbolic";
+                can-shrink: true;
+              };
+
+              styles [
+                "suggested-action",
+              ]
+            }
+
+            [end]
+            Button manage_calendars_button {
               icon-name: "x-office-calendar-symbolic";
               tooltip-text: _("Manage Calendars");
               action-name: "win.show-calendars";
@@ -339,6 +356,13 @@ template $GcalWindow: Adw.ApplicationWindow {
       next_date_button.visible: false;
       split_view.show-sidebar: false;
       sidebar_button.visible: false;
+      sidebar_view.visible: false;
+      views_stack.hhomogeneous: false;
+      view_switcher_bin.visible: false;
+      new_event_button.visible: false;
+      new_event_button_narrow.visible: true;
+      manage_calendars_button.visible: false;
+      month_page.visible: false;
       week_page.visible: false;
       agenda_page.visible: true;
       template.narrow: true;
@@ -371,6 +395,12 @@ menu menu {
     item {
       label: _("_Synchronize Calendars");
       action: "app.sync";
+    }
+
+    item {
+      label: _("_Manage Calendars…");
+      action: "win.manage-calendars";
+      hidden-when: "action-disabled";
     }
   }
 

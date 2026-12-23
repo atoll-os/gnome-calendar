@@ -860,6 +860,15 @@ set_narrow (GcalWindow *self,
 
   self->narrow = narrow;
 
+  /* The bottom bar has no room for the button, the menu takes over */
+  g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "manage-calendars")),
+                               narrow);
+
+  if (narrow)
+    gtk_widget_add_css_class (GTK_WIDGET (self), "narrow-window");
+  else
+    gtk_widget_remove_css_class (GTK_WIDGET (self), "narrow-window");
+
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_NARROW]);
 }
 
@@ -1543,6 +1552,7 @@ gcal_window_init (GcalWindow *self)
   GcalContext *context = gcal_application_get_context (GCAL_DEFAULT_APPLICATION);
   static const GActionEntry actions[] = {
     {"change-view", on_view_action_activated, "i" },
+    {"manage-calendars", on_show_calendars_action_activated },
     {"next-date", on_window_next_date_activated_cb },
     {"new-event", on_window_new_event_cb },
     {"open-date-time-settings", on_window_open_date_time_settings_cb },
@@ -1558,6 +1568,8 @@ gcal_window_init (GcalWindow *self)
                                    actions,
                                    G_N_ELEMENTS (actions),
                                    self);
+  g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "manage-calendars")),
+                               FALSE);
 
   gtk_widget_init_template (GTK_WIDGET (self));
 
