@@ -191,6 +191,29 @@ extract_meeting_url (void)
 
 /*********************************************************************************************************************/
 
+static void
+get_map_uri (void)
+{
+  const struct {
+    const gchar *location;
+    const gchar *uri;
+  } locations[] = {
+    { "Berlin", "maps:q=Berlin" },
+    { " Main Street 5, Room #2 ", "maps:q=Main%20Street%205%2C%20Room%20%232" },
+    { "50% off & more", "maps:q=50%25%20off%20%26%20more" },
+  };
+
+  for (size_t i = 0; i < G_N_ELEMENTS (locations); i++)
+    {
+      g_autofree gchar *uri = gcal_utils_get_map_uri (locations[i].location);
+
+      g_assert_cmpstr (uri, ==, locations[i].uri);
+      g_assert_true (g_uri_is_valid (uri, G_URI_FLAGS_NONE, NULL));
+    }
+}
+
+/*********************************************************************************************************************/
+
 gint
 main (gint   argc,
       gchar *argv[])
@@ -202,6 +225,7 @@ main (gint   argc,
 
   g_test_add_func ("/utils/date-time/date_time_from_icaltime", date_time_from_icaltime);
   g_test_add_func ("/utils/misc/extract_meeting_url", extract_meeting_url);
+  g_test_add_func ("/utils/misc/get_map_uri", get_map_uri);
 
   return g_test_run ();
 }

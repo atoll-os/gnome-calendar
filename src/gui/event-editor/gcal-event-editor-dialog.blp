@@ -6,7 +6,13 @@ template $GcalEventEditorDialog: Adw.Dialog {
   content-height: 1000;
 
   Adw.NavigationView nav_view {
+    vhomogeneous: false;
+
+    $GcalEventDetailsPage details_page {}
+
     Adw.NavigationPage main_page {
+      can-pop: false;
+
       Adw.ToolbarView {
         [top]
         Adw.HeaderBar {
@@ -16,6 +22,7 @@ template $GcalEventEditorDialog: Adw.Dialog {
           Button cancel_button {
             use-underline: true;
             label: _("_Cancel");
+            can-shrink: true;
             clicked => $on_cancel_button_clicked_cb(template) not-swapped;
           }
 
@@ -23,6 +30,7 @@ template $GcalEventEditorDialog: Adw.Dialog {
           Button done_button {
             use-underline: true;
             label: _("_Done");
+            can-shrink: true;
             action-name: "event-editor.save";
 
             styles [
@@ -68,7 +76,7 @@ template $GcalEventEditorDialog: Adw.Dialog {
 
           Adw.PreferencesGroup delete_group {
             Adw.ButtonRow {
-              activated => $on_delete_row_activated_cb(template) not-swapped;
+              action-name: "event-editor.delete";
               title: _("_Delete Event");
               use-underline: true;
 

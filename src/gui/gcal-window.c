@@ -137,6 +137,7 @@ struct _GcalWindow
   gboolean            rtl;
 
   /* states */
+  gboolean            narrow;
   gboolean            new_event_mode;
 
   NewEventData       *event_creation_data;
@@ -172,6 +173,7 @@ enum
   PROP_ACTIVE_DATE,
   PROP_ACTIVE_VIEW,
   PROP_NEW_EVENT_MODE,
+  PROP_NARROW,
   N_PROPS
 };
 
@@ -197,9 +199,13 @@ update_today_action_enabled (GcalWindow *window)
 
   switch (window->active_view)
     {
+    case GCAL_WINDOW_VIEW_AGENDA:
+      /* The list begins with the active date */
+      enabled = gcal_date_time_compare_date (window->active_date, now) != 0;
+      break;
+
     case GCAL_WINDOW_VIEW_WEEK:
     case GCAL_WINDOW_VIEW_MONTH:
-    case GCAL_WINDOW_VIEW_AGENDA:
       enabled = g_date_time_get_year (window->active_date) != g_date_time_get_year (now) ||
                 g_date_time_get_week_of_year (window->active_date) !=  g_date_time_get_week_of_year (now);
 
@@ -524,11 +530,18 @@ add_or_remove_agenda_view_to_timeline (GcalWindow *self)
 {
   GcalContext *context = gcal_application_get_context (GCAL_DEFAULT_APPLICATION);
   GcalTimeline *timeline = gcal_manager_get_timeline (gcal_context_get_manager (context));
+  GcalCompactMonth *month = gcal_agenda_view_get_month (GCAL_AGENDA_VIEW (self->agenda_view));
 
   if (adw_view_stack_page_get_visible (self->agenda_page))
-    gcal_timeline_add_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->agenda_view));
+    {
+      gcal_timeline_add_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->agenda_view));
+      gcal_timeline_add_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (month));
+    }
   else
-    gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->agenda_view));
+    {
+      gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->agenda_view));
+      gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (month));
+    }
 }
 
 /*
@@ -639,11 +652,33 @@ on_window_new_event_cb (GSimpleAction *action,
   GcalEvent *event;
 
   self = GCAL_WINDOW (user_data);
-  start = g_date_time_new_utc (g_date_time_get_year (self->active_date),
-                               g_date_time_get_month (self->active_date),
-                               g_date_time_get_day_of_month (self->active_date),
-                               0, 0, 0);
-  end = g_date_time_add_days (start, 1);
+
+  if (self->narrow)
+    {
+      g_autoptr (GDateTime) now = g_date_time_new_now_local ();
+      g_autoptr (GDateTime) hour_start = NULL;
+      gint hour = g_date_time_get_hour (now);
+
+      /* Before midnight the next hour is tomorrow. An event on another day stays on that day */
+      if (gcal_date_time_compare_date (self->active_date, now) != 0)
+        hour = MIN (hour, 22);
+
+      /* There is no grid to choose an hour in, so begin with the next one */
+      hour_start = g_date_time_new_local (g_date_time_get_year (self->active_date),
+                                          g_date_time_get_month (self->active_date),
+                                          g_date_time_get_day_of_month (self->active_date),
+                                          hour, 0, 0);
+      start = g_date_time_add_hours (hour_start, 1);
+      end = g_date_time_add_hours (start, 1);
+    }
+  else
+    {
+      start = g_date_time_new_utc (g_date_time_get_year (self->active_date),
+                                   g_date_time_get_month (self->active_date),
+                                   g_date_time_get_day_of_month (self->active_date),
+                                   0, 0, 0);
+      end = g_date_time_add_days (start, 1);
+    }
 
   manager = gcal_context_get_manager (context);
   comp = build_component_from_details ("", start, end);
@@ -816,6 +851,27 @@ set_new_event_mode (GcalWindow *window,
   GCAL_EXIT;
 }
 
+static void
+set_narrow (GcalWindow *self,
+            gboolean    narrow)
+{
+  if (self->narrow == narrow)
+    return;
+
+  self->narrow = narrow;
+
+  /* The bottom bar has no room for the button, the menu takes over */
+  g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "manage-calendars")),
+                               narrow);
+
+  if (narrow)
+    gtk_widget_add_css_class (GTK_WIDGET (self), "narrow-window");
+  else
+    gtk_widget_remove_css_class (GTK_WIDGET (self), "narrow-window");
+
+  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_NARROW]);
+}
+
 /* new-event interaction: second variant */
 static void
 show_new_event_widget (GcalView   *view,
@@ -965,7 +1021,12 @@ event_activated (GcalView        *view,
 
   g_set_weak_pointer (&self->last_focused_widget, find_first_focusable_widget (GTK_WIDGET (event_widget)));
 
-  gcal_event_widget_show_preview (event_widget, event_preview_cb, user_data);
+  if (self->narrow)
+    gcal_event_editor_dialog_present_details (self->event_editor,
+                                              GTK_WIDGET (self),
+                                              gcal_event_widget_get_event (event_widget));
+  else
+    gcal_event_widget_show_preview (event_widget, event_preview_cb, user_data);
 }
 
 static void
@@ -1133,23 +1194,46 @@ on_drop_target_drop_cb (GtkDropTarget *target,
 }
 
 static gboolean
+try_open_event_by_uuid (GcalWindow  *self,
+                        const gchar *uuid)
+{
+  GList *widgets;
+
+  /* The month view has no widgets while it is hidden */
+  if (self->narrow)
+    {
+      GcalCompactMonth *month = gcal_agenda_view_get_month (GCAL_AGENDA_VIEW (self->agenda_view));
+      g_autoptr (GcalEvent) event = gcal_compact_month_find_event (month, uuid);
+
+      if (event)
+        gcal_event_editor_dialog_present_details (self->event_editor, GTK_WIDGET (self), event);
+
+      return event != NULL;
+    }
+
+  widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (self->month_view),
+                                            GCAL_RECURRENCE_MOD_THIS_ONLY,
+                                            uuid);
+  if (!widgets)
+    return FALSE;
+
+  event_activated (NULL, widgets->data, self);
+  g_list_free (widgets);
+
+  return TRUE;
+}
+
+static gboolean
 schedule_open_edit_dialog_by_uuid (OpenEditDialogData *edit_dialog_data)
 {
-  GcalWindow *window;
-  GList *widgets;
+  GcalWindow *window = edit_dialog_data->window;
 
   /* FIXME Do that in the date chooser too? */
 
-  window = edit_dialog_data->window;
-  widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (window->month_view),
-                                            GCAL_RECURRENCE_MOD_THIS_ONLY,
-                                            edit_dialog_data->uuid);
-  if (widgets != NULL)
+  if (try_open_event_by_uuid (window, edit_dialog_data->uuid))
     {
       window->open_edit_dialog_timeout_id = 0;
 
-      event_activated (NULL, widgets->data, edit_dialog_data->window);
-      g_list_free (widgets);
       g_free (edit_dialog_data->uuid);
       g_free (edit_dialog_data);
 
@@ -1201,6 +1285,8 @@ gcal_window_dispose (GObject *object)
   gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->week_view));
   gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->month_view));
   gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->agenda_view));
+  gcal_timeline_remove_subscriber (timeline,
+                                   GCAL_TIMELINE_SUBSCRIBER (gcal_agenda_view_get_month (GCAL_AGENDA_VIEW (self->agenda_view))));
   gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->date_chooser));
 
   g_clear_pointer (&self->quick_add_popover, gtk_widget_unparent);
@@ -1279,6 +1365,10 @@ gcal_window_set_property (GObject      *object,
       set_new_event_mode (GCAL_WINDOW (object), g_value_get_boolean (value));
       break;
 
+    case PROP_NARROW:
+      set_narrow (GCAL_WINDOW (object), g_value_get_boolean (value));
+      break;
+
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
     }
@@ -1306,6 +1396,10 @@ gcal_window_get_property (GObject    *object,
 
     case PROP_NEW_EVENT_MODE:
       g_value_set_boolean (value, self->new_event_mode);
+      break;
+
+    case PROP_NARROW:
+      g_value_set_boolean (value, self->narrow);
       break;
 
     default:
@@ -1393,6 +1487,12 @@ gcal_window_class_init (GcalWindowClass *klass)
                                                           FALSE,
                                                           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+  properties[PROP_NARROW] = g_param_spec_boolean ("narrow",
+                                                  NULL,
+                                                  NULL,
+                                                  FALSE,
+                                                  G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
   g_object_class_install_properties (object_class, N_PROPS, properties);
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/calendar/ui/gui/gcal-window.ui");
@@ -1452,6 +1552,7 @@ gcal_window_init (GcalWindow *self)
   GcalContext *context = gcal_application_get_context (GCAL_DEFAULT_APPLICATION);
   static const GActionEntry actions[] = {
     {"change-view", on_view_action_activated, "i" },
+    {"manage-calendars", on_show_calendars_action_activated },
     {"next-date", on_window_next_date_activated_cb },
     {"new-event", on_window_new_event_cb },
     {"open-date-time-settings", on_window_open_date_time_settings_cb },
@@ -1467,6 +1568,8 @@ gcal_window_init (GcalWindow *self)
                                    actions,
                                    G_N_ELEMENTS (actions),
                                    self);
+  g_simple_action_set_enabled (G_SIMPLE_ACTION (g_action_map_lookup_action (G_ACTION_MAP (self), "manage-calendars")),
+                               FALSE);
 
   gtk_widget_init_template (GTK_WIDGET (self));
 
@@ -1548,21 +1651,11 @@ void
 gcal_window_open_event_by_uuid (GcalWindow  *self,
                                 const gchar *uuid)
 {
-  GList *widgets;
+  /* XXX: show events on month view. In a narrow window the event has a page of its own */
+  if (!self->narrow)
+    adw_view_stack_set_visible_child (self->views_stack, self->month_view);
 
-  /* XXX: show events on month view */
-  adw_view_stack_set_visible_child (self->views_stack, self->month_view);
-
-  widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (self->month_view),
-                                            GCAL_RECURRENCE_MOD_THIS_ONLY,
-                                            uuid);
-
-  if (widgets)
-    {
-      event_activated (NULL, widgets->data, self);
-      g_list_free (widgets);
-    }
-  else
+  if (!try_open_event_by_uuid (self, uuid))
     {
       OpenEditDialogData *edit_dialog_data = g_new0 (OpenEditDialogData, 1);
       edit_dialog_data->window = self;

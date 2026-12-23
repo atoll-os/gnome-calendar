@@ -1,4 +1,5 @@
 using Gtk 4.0;
+using Adw 1;
 
 template $GcalMonthView: Widget {
   overflow: hidden;
@@ -26,15 +27,37 @@ template $GcalMonthView: Widget {
     scroll => $on_discrete_scroll_controller_scroll_cb(template) not-swapped;
   }
 
-  GestureClick {
-    button: 1;
-    pressed => $on_click_gesture_pressed_cb(template) not-swapped;
-    released => $on_click_gesture_released_cb(template) not-swapped;
+  GestureDrag scroll_drag_gesture {
+    touch-only: true;
+    exclusive: true;
+    propagation-phase: capture;
+    drag-begin => $on_scroll_drag_gesture_begin_cb(template) not-swapped;
+    drag-update => $on_scroll_drag_gesture_drag_cb(template) not-swapped;
   }
 
-  EventControllerMotion motion_controller {
-    propagation-phase: none;
-    motion => $on_motion_controller_motion_cb(template) not-swapped;
+  GestureSwipe scroll_swipe_gesture {
+    touch-only: true;
+    exclusive: true;
+    propagation-phase: capture;
+    swipe => $on_scroll_swipe_gesture_swipe_cb(template) not-swapped;
+  }
+
+  GestureLongPress select_long_press_gesture {
+    touch-only: true;
+    exclusive: true;
+    cancelled => $on_select_long_press_gesture_cancelled_cb(template) not-swapped;
+    pressed => $on_select_long_press_gesture_pressed_cb(template) not-swapped;
+  }
+
+  GestureClick select_click_gesture {
+    exclusive: true;
+    pressed => $on_select_click_gesture_pressed_cb(template) not-swapped;
+  }
+
+  GestureDrag select_drag_gesture {
+    exclusive: true;
+    drag-update => $on_select_drag_gesture_drag_cb(template) not-swapped;
+    drag-end => $on_select_drag_gesture_end_cb(template) not-swapped;
   }
 
   [header]
@@ -46,48 +69,68 @@ template $GcalMonthView: Widget {
       "view",
     ]
 
-    homogeneous: true;
+    orientation: vertical;
 
-    Label label_0 {
-      margin-start: 12;
+    Adw.BreakpointBin {
+      height-request: 1;
+      width-request: 1;
       hexpand: true;
-      xalign: 0.0;
+
+      child: Adw.Bin {};
+
+      Adw.Breakpoint {
+        condition ("max-width: 630sp")
+
+        setters {
+          template.narrow: true;
+        }
+      }
     }
 
-    Label label_1 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
-    }
+    Box {
+      homogeneous: true;
 
-    Label label_2 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
-    }
+      Label label_0 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
 
-    Label label_3 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
-    }
+      Label label_1 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
 
-    Label label_4 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
-    }
+      Label label_2 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
 
-    Label label_5 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
-    }
+      Label label_3 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
 
-    Label label_6 {
-      margin-start: 12;
-      hexpand: true;
-      xalign: 0.0;
+      Label label_4 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
+
+      Label label_5 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
+
+      Label label_6 {
+        margin-start: 12;
+        hexpand: true;
+        xalign: 0.0;
+      }
     }
   }
 }

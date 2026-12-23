@@ -21,44 +21,49 @@
 #include "gcal-agenda-view.h"
 #include "gcal-agenda-view-day.h"
 #include "gcal-agenda-view-day-row.h"
+#include "gcal-compact-month.h"
 #include "gcal-debug.h"
 #include "gcal-enums.h"
 #include "gcal-event-widget.h"
-#include "gcal-range-tree.h"
 #include "gcal-timeline-subscriber.h"
 #include "gcal-utils.h"
 #include "gcal-view-private.h"
 
-#include <adwaita.h>
-
+#include <glib/gi18n.h>
 #include <math.h>
 
-typedef struct
-{
-  GtkWidget          *widget;
-  GcalEvent          *event;
-  GcalAgendaView     *self;
-} ChildData;
+/* The selected day and the ones after it, which show if they have events */
+#define N_DAYS 14
+
+#define DRAG_THRESHOLD 8
+/* Pixels per second */
+#define FLING_VELOCITY 300
 
 struct _GcalAgendaView
 {
   GtkBox              parent;
 
+  GtkWidget          *collapse_button;
+  GtkImage           *collapse_icon;
+  GtkWidget          *list_view;
+  GcalCompactMonth   *month;
   GtkWidget          *scrolled_window;
+  GtkLabel           *week_label;
 
   /* property */
   GDateTime          *date;
   GListStore         *days_model;
   GtkFilterListModel *filtered_days;
 
-  guint               scroll_grid_timeout_id;
-  gulong              stack_page_changed_id;
-
-  gint                events_on_date;
-  gint                clicked_cell;
+  struct {
+    gboolean          active;
+    gdouble           collapse;
+    gdouble           start_y;
+    gdouble           y;
+    guint32           time;
+    gdouble           velocity;
+  } drag;
 };
-
-static void          schedule_position_scroll                    (GcalAgendaView       *self);
 
 static void          gcal_view_interface_init                    (GcalViewInterface  *iface);
 
@@ -82,97 +87,185 @@ G_DEFINE_TYPE_WITH_CODE (GcalAgendaView, gcal_agenda_view, GTK_TYPE_BOX,
  * Auxiliary methods
  */
 
+static GcalEvent*
+get_row_event (GtkListBoxRow *row)
+{
+  return gcal_event_widget_get_event (GCAL_EVENT_WIDGET (gtk_list_box_row_get_child (row)));
+}
+
+static void
+update_collapse_button (GcalAgendaView *self)
+{
+  gboolean collapsed = gcal_compact_month_get_collapsed (self->month);
+  g_autofree gchar *week = NULL;
+
+  /* Translators: %d is the number of a week, from 1 to 53 */
+  week = g_strdup_printf (_("Week %d"), g_date_time_get_week_of_year (self->date));
+  gtk_label_set_label (self->week_label, week);
+
+  gtk_image_set_from_icon_name (self->collapse_icon, collapsed ? "pan-down-symbolic" : "pan-up-symbolic");
+  gtk_widget_set_tooltip_text (self->collapse_button, collapsed ? _("Show Whole Month") : _("Show Only This Week"));
+  gtk_accessible_update_state (GTK_ACCESSIBLE (self->collapse_button),
+                               GTK_ACCESSIBLE_STATE_EXPANDED, !collapsed,
+                               -1);
+}
+
+/*
+ * A finger moves the month in two cases: it goes up, which collapses the month
+ * before the list scrolls, or it goes down on the week. On the list it scrolls
+ * back to the top first.
+ */
+static gboolean
+should_drag_month (GcalAgendaView *self,
+                   gdouble         start_y,
+                   gdouble         offset_y)
+{
+  GtkAdjustment *vadjustment;
+  graphene_rect_t list;
+
+  if (offset_y < 0)
+    return !gcal_compact_month_get_collapsed (self->month);
+
+  if (!gcal_compact_month_get_collapsed (self->month))
+    return FALSE;
+
+  if (!gtk_widget_compute_bounds (self->scrolled_window, GTK_WIDGET (self), &list) || start_y < list.origin.y)
+    return TRUE;
+
+  vadjustment = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (self->scrolled_window));
+
+  return gtk_adjustment_get_value (vadjustment) <= gtk_adjustment_get_lower (vadjustment);
+}
+
 
 /*
  * Callbacks
  */
 
 static void
-stack_visible_child_changed_cb (AdwViewStack   *stack,
-                                GParamSpec     *pspec,
-                                GcalAgendaView *self)
+on_month_date_changed_cb (GcalCompactMonth *month,
+                          GParamSpec       *pspec,
+                          GcalAgendaView   *self)
 {
-  if (adw_view_stack_get_visible_child (stack) != (GtkWidget*) self)
+  GDateTime *date = gcal_view_get_date (GCAL_VIEW (month));
+
+  if (self->date && gcal_date_time_compare_date (self->date, date) == 0)
     return;
 
-  schedule_position_scroll (self);
-
-  g_clear_signal_handler (&self->stack_page_changed_id, stack);
-}
-
-static gboolean
-update_grid_scroll_position (GcalAgendaView *self)
-{
-  g_autoptr(GDateTime) week_start = NULL;
-  g_autoptr(GDateTime) week_end = NULL;
-  g_autoptr(GDateTime) now = NULL;
-  GtkAdjustment *vadjustment;
-  gdouble minutes, real_value;
-  gdouble max, page, page_increment, value;
-  gboolean dummy;
-
-  /* While the scrolled window is not mapped, we keep waiting */
-  if (!gtk_widget_get_realized (self->scrolled_window) ||
-      !gtk_widget_get_mapped (self->scrolled_window))
-    {
-      if (self->stack_page_changed_id == 0)
-        {
-          GtkWidget *stack = gtk_widget_get_ancestor (GTK_WIDGET (self), ADW_TYPE_VIEW_STACK);
-
-          self->stack_page_changed_id = g_signal_connect_object (stack,
-                                                                 "notify::visible-child",
-                                                                 G_CALLBACK (stack_visible_child_changed_cb),
-                                                                 self,
-                                                                 0);
-        }
-
-      self->scroll_grid_timeout_id = 0;
-
-      GCAL_RETURN (G_SOURCE_REMOVE);
-    }
-
-  now = g_date_time_new_now_local ();
-  week_start = gcal_date_time_get_start_of_week (self->date);
-  week_end = gcal_date_time_get_end_of_week (self->date);
-
-  /* Don't animate when not today */
-  if (gcal_date_time_compare_date (now, week_start) < 0 || gcal_date_time_compare_date (now, week_end) >= 0)
-    GCAL_GOTO (out);
-
-  vadjustment = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (self->scrolled_window));
-  minutes = g_date_time_get_hour (now) * 60 + g_date_time_get_minute (now);
-  page = gtk_adjustment_get_page_size (vadjustment);
-  max = gtk_adjustment_get_upper (vadjustment);
-
-  real_value = max / MINUTES_PER_DAY * minutes - (page / 2.0);
-  page_increment = gtk_adjustment_get_page_increment (vadjustment);
-  value = gtk_adjustment_get_value (vadjustment);
-
-  gtk_adjustment_set_page_increment (vadjustment, real_value - value);
-
-  g_signal_emit_by_name (self->scrolled_window,
-                         "scroll-child",
-                         GTK_SCROLL_PAGE_FORWARD,
-                         FALSE,
-                         &dummy);
-
-  gtk_adjustment_set_page_increment (vadjustment, page_increment);
-
-out:
-  self->scroll_grid_timeout_id = 0;
-  GCAL_RETURN (G_SOURCE_REMOVE);
+  gcal_view_set_date (GCAL_VIEW (self), date);
+  g_object_notify (G_OBJECT (self), "active-date");
 }
 
 static void
-schedule_position_scroll (GcalAgendaView *self)
+on_month_collapsed_changed_cb (GcalCompactMonth *month,
+                               GParamSpec       *pspec,
+                               GcalAgendaView   *self)
 {
-  /* Nothing is scheduled, we should do it now */
-  if (self->scroll_grid_timeout_id > 0)
-    g_source_remove (self->scroll_grid_timeout_id);
+  update_collapse_button (self);
+}
 
-  self->scroll_grid_timeout_id = g_timeout_add (200,
-                                                (GSourceFunc) update_grid_scroll_position,
-                                                self);
+static void
+on_collapse_button_clicked_cb (GtkButton      *button,
+                               GcalAgendaView *self)
+{
+  gcal_compact_month_set_collapsed (self->month, !gcal_compact_month_get_collapsed (self->month));
+}
+
+static void
+on_drag_begin_cb (GtkGestureDrag *gesture,
+                  gdouble         start_x,
+                  gdouble         start_y,
+                  GcalAgendaView *self)
+{
+  memset (&self->drag, 0, sizeof (self->drag));
+}
+
+static void
+on_drag_update_cb (GtkGestureDrag *gesture,
+                   gdouble         offset_x,
+                   gdouble         offset_y,
+                   GcalAgendaView *self)
+{
+  guint32 time = gtk_event_controller_get_current_event_time (GTK_EVENT_CONTROLLER (gesture));
+  gdouble distance;
+
+  if (!self->drag.active)
+    {
+      gdouble start_x, start_y;
+
+      if (MAX (fabs (offset_x), fabs (offset_y)) < DRAG_THRESHOLD)
+        return;
+
+      gtk_gesture_drag_get_start_point (gesture, &start_x, &start_y);
+
+      if (fabs (offset_x) >= fabs (offset_y) || !should_drag_month (self, start_y, offset_y))
+        {
+          gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_DENIED);
+          return;
+        }
+
+      gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+
+      self->drag.active = TRUE;
+      self->drag.collapse = gcal_compact_month_begin_collapse (self->month);
+      self->drag.start_y = offset_y;
+      self->drag.y = offset_y;
+      self->drag.time = time;
+    }
+
+  /* A few milliseconds are too few to tell the speed */
+  if (time - self->drag.time >= 10)
+    {
+      self->drag.velocity = (offset_y - self->drag.y) * 1000.0 / (time - self->drag.time);
+      self->drag.y = offset_y;
+      self->drag.time = time;
+    }
+
+  distance = gcal_compact_month_get_collapse_distance (self->month);
+  gcal_compact_month_update_collapse (self->month,
+                                      self->drag.collapse - (offset_y - self->drag.start_y) / distance);
+}
+
+static void
+on_drag_end_cb (GtkGestureDrag *gesture,
+                gdouble         offset_x,
+                gdouble         offset_y,
+                GcalAgendaView *self)
+{
+  guint32 time = gtk_event_controller_get_current_event_time (GTK_EVENT_CONTROLLER (gesture));
+  gdouble distance, progress;
+  gboolean collapsed;
+
+  if (!self->drag.active)
+    return;
+
+  self->drag.active = FALSE;
+
+  /* The finger rested before it let go */
+  if (time - self->drag.time > 100)
+    self->drag.velocity = 0;
+
+  distance = gcal_compact_month_get_collapse_distance (self->month);
+  progress = self->drag.collapse - (offset_y - self->drag.start_y) / distance;
+
+  if (fabs (self->drag.velocity) > FLING_VELOCITY)
+    collapsed = self->drag.velocity < 0;
+  else
+    collapsed = progress > 0.5;
+
+  gcal_compact_month_end_collapse (self->month, collapsed, -self->drag.velocity / distance);
+}
+
+static void
+on_drag_cancel_cb (GtkGesture       *gesture,
+                   GdkEventSequence *sequence,
+                   GcalAgendaView   *self)
+{
+  if (!self->drag.active)
+    return;
+
+  self->drag.active = FALSE;
+  gcal_compact_month_end_collapse (self->month, gcal_compact_month_get_collapsed (self->month), 0);
 }
 
 static gboolean
@@ -219,10 +312,13 @@ gcal_agenda_view_set_date (GcalView  *view,
                            GDateTime *date)
 {
   GcalAgendaView *self = GCAL_AGENDA_VIEW (view);
+  GtkAdjustment *vadjustment;
 
   GCAL_ENTRY;
 
   gcal_set_date_time (&self->date, date);
+  gcal_view_set_date (GCAL_VIEW (self->month), date);
+  update_collapse_button (self);
 
   for (unsigned int i = 0; i < g_list_model_get_n_items (G_LIST_MODEL (self->days_model)); i++)
     {
@@ -235,7 +331,8 @@ gcal_agenda_view_set_date (GcalView  *view,
       gcal_agenda_view_day_set_date (day, next_date);
     }
 
-  schedule_position_scroll (self);
+  vadjustment = gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (self->scrolled_window));
+  gtk_adjustment_set_value (vadjustment, gtk_adjustment_get_lower (vadjustment));
 
   gcal_timeline_subscriber_range_changed (GCAL_TIMELINE_SUBSCRIBER (view));
 
@@ -247,17 +344,67 @@ gcal_agenda_view_get_children_by_uuid (GcalView              *view,
                                        GcalRecurrenceModType  mod,
                                        const gchar           *uuid)
 {
+  GcalAgendaView *self = GCAL_AGENDA_VIEW (view);
+  g_autoptr (GList) rows = NULL;
+  g_autofree gchar *id_prefix = NULL;
+  GcalEvent *event = NULL;
+  GList *result = NULL;
+
   GCAL_ENTRY;
 
-  /* FIXME Not sure what to do here. */
+  /* The list has one child for each day that shows */
+  for (GtkWidget *child = gtk_widget_get_first_child (self->list_view);
+       child;
+       child = gtk_widget_get_next_sibling (child))
+    {
+      GtkWidget *day_row = gtk_widget_get_first_child (child);
 
-  GCAL_RETURN (NULL);
+      if (GCAL_IS_AGENDA_VIEW_DAY_ROW (day_row))
+        rows = g_list_concat (rows, gcal_agenda_view_day_row_get_event_rows (GCAL_AGENDA_VIEW_DAY_ROW (day_row)));
+    }
+
+  for (GList *l = rows; l && !event; l = l->next)
+    {
+      GcalEvent *row_event = get_row_event (l->data);
+
+      if (g_str_equal (gcal_event_get_uid (row_event), uuid))
+        event = row_event;
+    }
+
+  if (!event)
+    GCAL_RETURN (NULL);
+
+  if (mod != GCAL_RECURRENCE_MOD_THIS_ONLY)
+    {
+      ECalComponentId *id = e_cal_component_get_id (gcal_event_get_component (event));
+
+      id_prefix = g_strdup_printf ("%s:%s",
+                                   gcal_calendar_get_id (gcal_event_get_calendar (event)),
+                                   e_cal_component_id_get_uid (id));
+      e_cal_component_id_free (id);
+    }
+
+  /* An event of several days has several rows. Hide the rows, not only what is in them */
+  for (GList *l = rows; l; l = l->next)
+    {
+      GcalEvent *row_event = get_row_event (l->data);
+      const gchar *uid = gcal_event_get_uid (row_event);
+
+      if (g_str_equal (uid, uuid) ||
+          (id_prefix &&
+           g_str_has_prefix (uid, id_prefix) &&
+           (mod == GCAL_RECURRENCE_MOD_ALL ||
+            g_date_time_compare (gcal_event_get_date_start (event), gcal_event_get_date_start (row_event)) < 0)))
+        result = g_list_prepend (result, l->data);
+    }
+
+  GCAL_RETURN (result);
 }
 
 static void
 gcal_agenda_view_clear_marks (GcalView *view)
 {
-  /* FIXME Not sure what to do here. */
+  /* Nothing is marked for a new event here */
 }
 
 static GDateTime*
@@ -265,8 +412,7 @@ gcal_agenda_view_get_next_date (GcalView *view)
 {
   GcalAgendaView *self = GCAL_AGENDA_VIEW (view);
 
-  g_assert (self->date != NULL);
-  return g_date_time_add_weeks (self->date, 1);
+  return gcal_view_get_next_date (GCAL_VIEW (self->month));
 }
 
 
@@ -275,8 +421,7 @@ gcal_agenda_view_get_previous_date (GcalView *view)
 {
   GcalAgendaView *self = GCAL_AGENDA_VIEW (view);
 
-  g_assert (self->date != NULL);
-  return g_date_time_add_weeks (self->date, -1);
+  return gcal_view_get_previous_date (GCAL_VIEW (self->month));
 }
 
 static void
@@ -314,7 +459,7 @@ gcal_agenda_view_get_range (GcalTimelineSubscriber *subscriber)
   GcalAgendaView *self = GCAL_AGENDA_VIEW (subscriber);
 
   return gcal_range_new_take (g_date_time_ref (self->date),
-                              gcal_date_time_get_end_of_week (self->date),
+                              g_date_time_add_days (self->date, N_DAYS),
                               GCAL_RANGE_DEFAULT);
 }
 
@@ -423,6 +568,7 @@ gcal_agenda_view_class_init (GcalAgendaViewClass *klass)
   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
 
   g_type_ensure (GCAL_TYPE_AGENDA_VIEW_DAY_ROW);
+  g_type_ensure (GCAL_TYPE_COMPACT_MONTH);
 
   object_class->dispose = gcal_agenda_view_dispose;
   object_class->finalize = gcal_agenda_view_finalize;
@@ -434,11 +580,23 @@ gcal_agenda_view_class_init (GcalAgendaViewClass *klass)
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/calendar/ui/views/gcal-agenda-view.ui");
 
+  gtk_widget_class_bind_template_child (widget_class, GcalAgendaView, collapse_button);
+  gtk_widget_class_bind_template_child (widget_class, GcalAgendaView, collapse_icon);
   gtk_widget_class_bind_template_child (widget_class, GcalAgendaView, filtered_days);
+  gtk_widget_class_bind_template_child (widget_class, GcalAgendaView, list_view);
+  gtk_widget_class_bind_template_child (widget_class, GcalAgendaView, month);
   gtk_widget_class_bind_template_child (widget_class, GcalAgendaView, scrolled_window);
+  gtk_widget_class_bind_template_child (widget_class, GcalAgendaView, week_label);
 
   gtk_widget_class_bind_template_callback (widget_class, n_items_and_date_to_boolean);
+  gtk_widget_class_bind_template_callback (widget_class, on_collapse_button_clicked_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_day_row_event_activated_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_drag_begin_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_drag_cancel_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_drag_end_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_drag_update_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_month_collapsed_changed_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_month_date_changed_cb);
 
   gtk_widget_class_set_css_name (widget_class, "agenda-view");
 }
@@ -446,12 +604,15 @@ gcal_agenda_view_class_init (GcalAgendaViewClass *klass)
 static void
 gcal_agenda_view_init (GcalAgendaView *self)
 {
+  self->date = g_date_time_new_now_local ();
+
   gtk_widget_init_template (GTK_WIDGET (self));
 
-  self->date = g_date_time_new_now_local ();
+  update_collapse_button (self);
+
   self->days_model = g_list_store_new (GCAL_TYPE_AGENDA_VIEW_DAY);
 
-  for (size_t i = 0; i < N_WEEKDAYS; i++)
+  for (size_t i = 0; i < N_DAYS; i++)
     {
       g_autoptr (GcalAgendaViewDay) day = NULL;
       g_autoptr (GDateTime) date = NULL;
@@ -465,4 +626,19 @@ gcal_agenda_view_init (GcalAgendaView *self)
     }
 
   gtk_filter_list_model_set_model (self->filtered_days, G_LIST_MODEL (self->days_model));
+}
+
+/**
+ * gcal_agenda_view_get_month:
+ * @self: a #GcalAgendaView
+ *
+ * Returns: (transfer none): the month above the list, which needs the events
+ *   of a longer time than the list
+ */
+GcalCompactMonth*
+gcal_agenda_view_get_month (GcalAgendaView *self)
+{
+  g_return_val_if_fail (GCAL_IS_AGENDA_VIEW (self), NULL);
+
+  return self->month;
 }

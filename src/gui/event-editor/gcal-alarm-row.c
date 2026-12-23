@@ -205,12 +205,8 @@ static void
 setup_alarm (GcalAlarmRow *self)
 {
   g_autofree gchar *formatted_duration = NULL;
-  ECalComponentAlarmTrigger *trigger;
-  ICalDuration *duration;
 
-  trigger = e_cal_component_alarm_get_trigger (self->alarm);
-  duration = e_cal_component_alarm_trigger_get_duration (trigger);
-  formatted_duration = format_alarm_duration (duration);
+  formatted_duration = gcal_alarm_row_format_alarm (self->alarm);
 
   adw_preferences_row_set_title (ADW_PREFERENCES_ROW (self), formatted_duration);
 }
@@ -341,4 +337,22 @@ gcal_alarm_row_get_alarm (GcalAlarmRow *self)
   g_return_val_if_fail (GCAL_IS_ALARM_ROW (self), NULL);
 
   return self->alarm;
+}
+
+/**
+ * gcal_alarm_row_format_alarm:
+ * @alarm: a #ECalComponentAlarm
+ *
+ * When @alarm goes off, e.g. "15 minutes before".
+ *
+ * Returns: (transfer full) (nullable): the text, or %NULL for an alarm at a
+ * fixed time
+ */
+gchar*
+gcal_alarm_row_format_alarm (ECalComponentAlarm *alarm)
+{
+  ECalComponentAlarmTrigger *trigger = e_cal_component_alarm_get_trigger (alarm);
+  ICalDuration *duration = trigger ? e_cal_component_alarm_trigger_get_duration (trigger) : NULL;
+
+  return duration ? format_alarm_duration (duration) : NULL;
 }

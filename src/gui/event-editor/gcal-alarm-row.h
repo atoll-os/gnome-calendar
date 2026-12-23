@@ -33,4 +33,6 @@ GtkWidget*           gcal_alarm_row_new                          (ECalComponentA
 
 ECalComponentAlarm*  gcal_alarm_row_get_alarm                    (GcalAlarmRow       *self);
 
+gchar*               gcal_alarm_row_format_alarm                 (ECalComponentAlarm *alarm);
+
 G_END_DECLS

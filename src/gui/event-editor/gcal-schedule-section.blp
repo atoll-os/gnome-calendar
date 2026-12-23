@@ -20,10 +20,26 @@ template $GcalScheduleSection: $GcalEventEditorSection {
       child: Adw.PreferencesGroup {
         separate-rows: true;
 
+        $GcalDateButtonRow start_date_button_row {
+          visible: false;
+          title: bind start_date_row.title;
+          date: bind start_date_row.date;
+          date-selected => $on_date_button_row_date_selected_cb(start_date_row) not-swapped;
+          sensitive: bind template.dialog as <$GcalEventEditorDialog>.writable;
+        }
+
         $GcalDateChooserRow start_date_row {
           title: _("Start Date");
           notify::date => $on_start_date_changed_cb(template) not-swapped;
           editable: bind template.dialog as <$GcalEventEditorDialog>.writable;
+        }
+
+        $GcalDateButtonRow end_date_button_row {
+          visible: false;
+          title: bind end_date_row.title;
+          date: bind end_date_row.date;
+          date-selected => $on_date_button_row_date_selected_cb(end_date_row) not-swapped;
+          sensitive: bind template.dialog as <$GcalEventEditorDialog>.writable;
         }
 
         $GcalDateChooserRow end_date_row {

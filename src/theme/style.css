@@ -449,6 +449,89 @@ label.no-events {
   font-style: italic;
 }
 
+/* The month above the agenda. A day is at least 48 pixels high, dots included */
+compactmonth {
+  padding: 0 6px;
+}
+
+compactmonth > .header {
+  padding-bottom: 6px;
+}
+
+compactmonth > .header > label {
+  color: var(--insensitive-fg-color);
+  font-size: smaller;
+  font-weight: bold;
+}
+
+compactmonth button.compact-day {
+  min-width: 34px;
+  min-height: 0;
+  padding: 3px 0 13px;
+  border-radius: 12px;
+  font-weight: normal;
+}
+
+compactmonth button.compact-day:hover,
+compactmonth button.compact-day:active {
+  background: none;
+}
+
+compactmonth button.compact-day > label {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 9999px;
+}
+
+compactmonth button.compact-day:hover > label {
+  background-color: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+compactmonth button.compact-day:active > label {
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+/* The ring goes around the number, so that it does not cover the dots */
+compactmonth button.compact-day:focus:focus-visible {
+  outline: none;
+}
+
+compactmonth button.compact-day:focus:focus-visible > label {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 1px;
+}
+
+compactmonth button.compact-day.non-workday,
+compactmonth button.compact-day.other-month {
+  color: var(--insensitive-fg-color);
+}
+
+compactmonth button.compact-day.other-month {
+  opacity: 0.6;
+}
+
+compactmonth button.compact-day.today > label {
+  color: var(--accent-color);
+  font-weight: bold;
+}
+
+compactmonth button.compact-day:selected {
+  opacity: 1;
+}
+
+compactmonth button.compact-day:selected > label {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+  font-weight: bold;
+}
+
+agenda-view > button.collapse-button {
+  min-height: 38px;
+  border-radius: 0;
+  color: var(--insensitive-fg-color);
+  font-size: smaller;
+}
+
 /*
  * Search
  */
@@ -535,4 +618,74 @@ syncindicator {
    border-radius: 12px;
    background-color: color-mix(in srgb, currentColor 10%, transparent);
    padding: 6px 9px;
+}
+
+/* The page of an event */
+.event-details-actions {
+  padding: 12px;
+}
+
+.event-details-actions > button {
+  min-height: 38px;
+}
+
+button.touch-target {
+  min-width: 38px;
+  min-height: 38px;
+}
+
+/* A narrow window is most likely one on a phone */
+window.narrow-window toolbarview > .bottom-bar actionbar button {
+  min-height: 38px;
+  min-width: 38px;
+}
+
+window.narrow-window toolbarview > .top-bar headerbar button {
+  min-height: 38px;
+  min-width: 38px;
+}
+
+window.narrow-window agenda-view event {
+  min-height: 44px;
+}
+
+/* One line, in the middle */
+window.narrow-window agenda-view event:not(.timed) widget.content {
+  margin-top: 13px;
+  margin-bottom: 13px;
+}
+
+window.narrow-window popover.menu modelbutton {
+  min-height: 38px;
+}
+
+/* Leave room for the title between the buttons */
+window.narrow-window dialog headerbar button.text-button {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+/* Sheets that ask for a date or a time */
+button.sheet-action {
+  margin: 12px;
+  min-height: 38px;
+}
+
+button.time-step {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+button.time-key {
+  min-height: 38px;
+  min-width: 34px;
+  padding: 5px 0;
+  font-weight: normal;
+  font-feature-settings: "tnum";
+}
+
+button.time-key:checked {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+  font-weight: bold;
 }

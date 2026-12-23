@@ -32,6 +32,8 @@ sources += files(
   'gcal-agenda-view.c',
   'gcal-agenda-view-day.c',
   'gcal-agenda-view-day-row.c',
+  'gcal-compact-month.c',
+  'gcal-compact-month-day.c',
   'gcal-month-cell.c',
   'gcal-month-popover.c',
   'gcal-month-view.c',

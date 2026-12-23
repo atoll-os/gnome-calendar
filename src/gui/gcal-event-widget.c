@@ -450,7 +450,10 @@ gcal_event_widget_update_timestamp (GcalEventWidget *self)
       context = gcal_application_get_context (GCAL_DEFAULT_APPLICATION);
       g_autoptr (GDateTime) time = NULL;
 
-      if (self->timestamp_policy == GCAL_TIMESTAMP_POLICY_START)
+      if (self->timestamp_policy == GCAL_TIMESTAMP_POLICY_END && gcal_event_get_all_day (self->event))
+        /* The end of an all-day event is the first day without it */
+        time = g_date_time_add_days (gcal_event_get_date_end (self->event), -1);
+      else if (self->timestamp_policy == GCAL_TIMESTAMP_POLICY_START)
         time = g_date_time_to_local (gcal_event_get_date_start (self->event));
       else
         time = g_date_time_to_local (gcal_event_get_date_end (self->event));
@@ -521,6 +524,9 @@ on_click_gesture_release_cb (GtkGestureClick *click_gesture,
   gtk_gesture_set_state (GTK_GESTURE (click_gesture), GTK_EVENT_SEQUENCE_CLAIMED);
   g_signal_emit (self, signals[ACTIVATE], 0);
 
+  if (!self->preview_popover)
+    return;
+
   g_assert (GCAL_IS_EVENT_POPOVER (self->preview_popover));
 
   not_inside_list_box = !gtk_widget_get_ancestor (GTK_WIDGET (self), GTK_TYPE_LIST_BOX);
@@ -555,6 +561,19 @@ on_drag_source_prepare_cb (GtkDragSource   *source,
                            gdouble          y,
                            GcalEventWidget *self)
 {
+  GdkDevice *device;
+  GdkInputSource input_source;
+
+  device = gtk_event_controller_get_current_event_device (GTK_EVENT_CONTROLLER (source));
+  input_source = gdk_device_get_source (device);
+
+  if (input_source == GDK_SOURCE_TOUCHSCREEN)
+    {
+      gtk_drag_source_drag_cancel (source);
+      gtk_gesture_set_state (GTK_GESTURE (source), GTK_EVENT_SEQUENCE_DENIED);
+      return NULL;
+    }
+
   return gdk_content_provider_new_typed (GCAL_TYPE_EVENT_WIDGET, self);
 }
 

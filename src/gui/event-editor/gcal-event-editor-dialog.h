@@ -39,4 +39,8 @@ void                 gcal_event_editor_dialog_present_event      (GcalEventEdito
                                                                   GcalEvent             *event,
                                                                   gboolean               new_event);
 
+void                 gcal_event_editor_dialog_present_details    (GcalEventEditorDialog *self,
+                                                                  GtkWidget             *parent,
+                                                                  GcalEvent             *event);
+
 G_END_DECLS

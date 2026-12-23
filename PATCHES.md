@@ -1,0 +1,57 @@
+# Atoll's patches to GNOME Calendar
+
+`atoll-51` is upstream's [gnome-calendar](https://gitlab.gnome.org/GNOME/gnome-calendar) tag `51.0`
+(the version in Debian sid) plus the commits below, rebased onto every upstream tag. Atoll builds it
+as the Debian package `gnome-calendar` (`atoll/calendar` in [atoll-os/atoll](https://github.com/atoll-os/atoll)).
+Every commit is written so that it could go upstream; offering one there is done by hand, not by an agent.
+
+| Commit | From | State |
+| --- | --- | --- |
+| event-widget: block drag and drop on touchscreens | upstream !847, Markus Göllnitz | until upstream has it |
+| views/month-view: Initial touch & drag support | upstream !847, Markus Göllnitz | until upstream has it |
+| views/month-view+event-widget: adjust event styling for adaptive mobile view | upstream !847, Markus Göllnitz | until upstream has it |
+| window: enable month view on mobile | upstream !847, Markus Göllnitz | until upstream has it |
+| gui/event-widget: Return early in on_click_gesture_release_cb() if no popover is made | upstream !825, Zelda Ahmed | until upstream has it |
+| gui/window: Add property if the window is narrow | upstream !825, Zelda Ahmed | until upstream has it |
+| gui/window: Set window to narrow when breakpoint is hit | upstream !825, Zelda Ahmed | until upstream has it |
+| event-popover: Escape the location for the map | Atoll | carried |
+| event-widget: Show the last day of all-day events | Atoll | carried |
+| event-editor: Add a page that shows an event | Atoll, after !825 | goes when !825 is merged |
+| views: Add a month for narrow windows | Atoll | carried |
+| agenda-view: Use the new month above the list | Atoll | carried |
+| window: Begin new events with the next hour | Atoll | carried |
+| window: Open events by their id when narrow | Atoll | carried |
+| window: Put the actions in reach of a thumb | Atoll | carried |
+| event-editor: Fit the dialog in a narrow window | Atoll | carried |
+| event-editor: Choose dates and times in sheets | Atoll | the time sheet goes when atoll-os/priel#22 is there |
+| Update German translation | Atoll | carried |
+| docs: Describe Atoll's changes | Atoll | stays here |
+
+What they change and why is in [docs/atoll-mobile.md](docs/atoll-mobile.md).
+
+## Why !847 is here as a whole and !825 is not
+
+[!847](https://gitlab.gnome.org/GNOME/gnome-calendar/-/merge_requests/847) is four small commits that apply to 51.0:
+touch in the month view, and a month that fits a narrow window. They are here unchanged. The month with names that it
+shows in a narrow window is replaced by one with dots, because a column is 50 px wide on a phone and a name is cut
+after five letters. What it does for touch in a wide window stays.
+
+[!825](https://gitlab.gnome.org/GNOME/gnome-calendar/-/merge_requests/825) is about 40 commits. Of what they do, a user
+of a phone sees one thing: a page that shows an event. The others rebuild the editor inside. They were left out:
+
+- They sit on 177 commits of `main` that are not in 51.0. On 51.0 they stop at conflicts, nine files in one merge and
+  again commit by commit, and both merge requests change the month view in ways that exclude each other.
+- Everything Atoll carries has to be rebased onto each upstream tag. A rebuilt editor would clash with every upstream
+  change to it, for nothing one can see.
+
+So three small commits are taken as they are, and the page was written anew after the one in !825, with its author named
+in the commit. It also does right what that one does not yet: dates in the order and the language of the user,
+repetitions other than monthly, the last day of an event of several days, a time zone at the end that is not the one at
+the start, and places with spaces in the address of the map.
+
+## Tests
+
+`meson test` covers the new code: `test-compact-month` (the steps of a swipe, the dots, what a screen reader says, the
+keyboard focus while a page slides), `test-event-details` (the texts on the page of an event, and that a label takes the
+notes as online calendars write them), `test-time-sheet` and a case in `test-utils` for the map. What needs a display is
+skipped without one.

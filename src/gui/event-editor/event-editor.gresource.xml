@@ -5,12 +5,15 @@
     <file compressed="true">gcal-date-chooser-row.ui</file>
     <file compressed="true">gcal-date-time-chooser.ui</file>
     <file compressed="true">gcal-date-selector.ui</file>
+    <file compressed="true">gcal-date-sheet.ui</file>
+    <file compressed="true">gcal-event-details-page.ui</file>
     <file compressed="true">gcal-event-editor-dialog.ui</file>
     <file compressed="true">gcal-multi-choice.ui</file>
     <file compressed="true">gcal-notes-section.ui</file>
     <file compressed="true">gcal-reminders-section.ui</file>
     <file compressed="true">gcal-schedule-section.ui</file>
     <file compressed="true">gcal-summary-section.ui</file>
+    <file compressed="true">gcal-time-sheet.ui</file>
     <file compressed="true">gcal-time-zone-dialog.ui</file>
     <file compressed="true">gcal-time-zone-dialog-row.ui</file>
     <file compressed="true">gcal-attendees-section.ui</file>

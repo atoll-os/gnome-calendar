@@ -54,7 +54,13 @@ struct _GcalMonthView
   GtkWidget          *header;
   GtkWidget          *weekday_label[N_WEEKDAYS];
 
-  GtkEventController *motion_controller;
+  gboolean            is_narrow;
+
+  GtkGestureLongPress *select_long_press_gesture;
+  GtkGestureClick    *select_click_gesture;
+  GtkGestureDrag     *select_drag_gesture;
+  GtkGestureDrag     *scroll_drag_gesture;
+  GtkGestureSwipe    *scroll_swipe_gesture;
 
   GPtrArray          *week_rows;
 
@@ -77,6 +83,7 @@ struct _GcalMonthView
 
   AdwAnimation       *kinetic_scroll_animation;
   gdouble             last_velocity;
+  gdouble             last_scroll_offset_y;
 
   GDateTime          *date;
 
@@ -105,6 +112,7 @@ enum
   PROP_0,
   PROP_DATE,
   PROP_TIME_DIRECTION,
+  PROP_NARROW,
   N_PROPS,
 };
 
@@ -860,11 +868,9 @@ move_event_to_date (GcalMonthView         *self,
  */
 
 static void
-on_click_gesture_pressed_cb (GtkGestureClick *click_gesture,
-                             gint             n_press,
-                             gdouble          x,
-                             gdouble          y,
-                             GcalMonthView   *self)
+on_select_gesture_pressed (GcalMonthView *self,
+                           gdouble x,
+                           gdouble y)
 {
   GtkWidget *widget_at_position;
   GtkWidget *day_cell;
@@ -879,10 +885,10 @@ on_click_gesture_pressed_cb (GtkGestureClick *click_gesture,
 
   g_assert (GCAL_IS_MONTH_CELL (day_cell));
 
+  gtk_gesture_set_state (GTK_GESTURE (self->select_drag_gesture), GTK_EVENT_SEQUENCE_CLAIMED);
+
   gcal_clear_date_time (&self->selection.start);
   self->selection.start = g_date_time_ref (gcal_month_cell_get_date (GCAL_MONTH_CELL (day_cell)));
-
-  gtk_event_controller_set_propagation_phase (self->motion_controller, GTK_PHASE_BUBBLE);
 
   update_selection_range (self);
 
@@ -890,21 +896,81 @@ on_click_gesture_pressed_cb (GtkGestureClick *click_gesture,
 }
 
 static void
-on_click_gesture_released_cb (GtkGestureClick *click_gesture,
-                              gint             n_press,
-                              gdouble          x,
-                              gdouble          y,
-                              GcalMonthView   *self)
+on_select_long_press_gesture_cancelled_cb (GtkGestureLongPress *long_press_gesture,
+                                           gdouble x,
+                                           gdouble y,
+                                           GcalMonthView *self)
+{
+  GCAL_ENTRY;
+
+  gcal_clear_date_time (&self->selection.start);
+  gtk_gesture_set_state (GTK_GESTURE (long_press_gesture), GTK_EVENT_SEQUENCE_DENIED);
+
+  GCAL_EXIT;
+}
+
+static void
+on_select_long_press_gesture_pressed_cb (GtkGestureLongPress *long_press_gesture,
+                                         gdouble x,
+                                         gdouble y,
+                                         GcalMonthView *self)
+{
+  GCAL_ENTRY;
+
+  on_select_gesture_pressed (self, x, y);
+
+  GCAL_EXIT;
+}
+
+static void
+on_select_click_gesture_pressed_cb (GtkGestureClick *click_gesture,
+                                    gint n_press,
+                                    gdouble x,
+                                    gdouble y,
+                                    GcalMonthView *self)
+{
+  GdkDevice *device;
+  GdkInputSource input_source;
+
+  GCAL_ENTRY;
+
+  device = gtk_event_controller_get_current_event_device (GTK_EVENT_CONTROLLER (click_gesture));
+  input_source = gdk_device_get_source (device);
+
+  if (input_source != GDK_SOURCE_TOUCHSCREEN)
+    on_select_gesture_pressed (self, x, y);
+
+  GCAL_EXIT;
+}
+
+static void
+on_select_drag_gesture_end_cb (GtkGestureDrag *gesture_drag,
+                               gdouble offset_x,
+                               gdouble offset_y,
+                               GcalMonthView *self)
 {
   g_autoptr (GcalRange) selection_range = NULL;
   g_autoptr (GDateTime) selection_start = NULL;
   g_autoptr (GDateTime) selection_end = NULL;
   GtkWidget *widget_at_position, *cell, *row;
+  GdkEventSequence *sequence;
+  GtkEventSequenceState state;
   GtkRoot *root;
+  gdouble x, y;
 
   GCAL_ENTRY;
 
-  gtk_event_controller_set_propagation_phase (self->motion_controller, GTK_PHASE_NONE);
+  sequence = gtk_gesture_single_get_current_sequence (GTK_GESTURE_SINGLE (gesture_drag));
+  state = gtk_gesture_get_sequence_state (GTK_GESTURE (gesture_drag), sequence);
+
+  if (state != GTK_EVENT_SEQUENCE_CLAIMED)
+    return;
+
+  if (!gtk_gesture_drag_get_start_point (gesture_drag, &x, &y))
+    g_assert_not_reached ();
+
+  x += offset_x;
+  y += offset_y;
 
   widget_at_position = gtk_widget_pick (GTK_WIDGET (self), x, y, GTK_PICK_DEFAULT);
 
@@ -1064,10 +1130,9 @@ on_drop_target_drop_cb (GtkDropTarget *drop_target,
 }
 
 static void
-on_motion_controller_motion_cb (GtkEventControllerMotion *motion_controller,
-                                gdouble                   x,
-                                gdouble                   y,
-                                GcalMonthView            *self)
+select_range (GcalMonthView *self,
+              gdouble x,
+              gdouble y)
 {
   GtkWidget *widget_at_position;
   GtkWidget *day_cell;
@@ -1094,6 +1159,32 @@ on_motion_controller_motion_cb (GtkEventControllerMotion *motion_controller,
   self->selection.end = g_date_time_ref (gcal_month_cell_get_date (GCAL_MONTH_CELL (day_cell)));
 
   update_selection_range (self);
+
+  GCAL_EXIT;
+}
+
+static void
+on_select_drag_gesture_drag_cb (GtkGestureDrag *gesture_drag,
+                                gdouble offset_x,
+                                gdouble offset_y,
+                                GcalMonthView *self)
+{
+  GdkEventSequence *sequence;
+  GtkEventSequenceState state;
+  gdouble start_x, start_y;
+
+  GCAL_ENTRY;
+
+  sequence = gtk_gesture_single_get_current_sequence (GTK_GESTURE_SINGLE (gesture_drag));
+  state = gtk_gesture_get_sequence_state (GTK_GESTURE (gesture_drag), sequence);
+
+  if (state == GTK_EVENT_SEQUENCE_CLAIMED)
+    {
+      if (!gtk_gesture_drag_get_start_point (gesture_drag, &start_x, &start_y))
+        g_assert_not_reached ();
+
+      select_range (self, offset_x + start_x, offset_y + start_y);
+    }
 
   GCAL_EXIT;
 }
@@ -1145,6 +1236,19 @@ on_month_row_cell_activated_cb (GcalMonthViewRow *row,
 
   selection_range = gcal_range_new (selection_start, selection_end, GCAL_RANGE_DATE_ONLY);
   gcal_view_create_event (GCAL_VIEW (self), selection_range, point.x, point.y);
+
+  GCAL_EXIT;
+}
+
+static void
+on_scroll_drag_gesture_begin_cb (GtkGestureDrag *gesture_drag,
+                                 gdouble start_x,
+                                 gdouble start_y,
+                                 GcalMonthView *self)
+{
+  GCAL_ENTRY;
+
+  self->last_scroll_offset_y = 0;
 
   GCAL_EXIT;
 }
@@ -1227,6 +1331,27 @@ on_key_controller_key_released_cb (GtkEventControllerKey *event_controller,
           break;
         }
     }
+}
+
+static void
+on_scroll_drag_gesture_drag_cb (GtkGestureDrag *gesture_drag,
+                                gdouble offset_x,
+                                gdouble offset_y,
+                                GcalMonthView *self)
+{
+  GCAL_ENTRY;
+
+  if (gtk_drag_check_threshold (GTK_WIDGET (self), 0, 0, offset_x, offset_y))
+    {
+      gtk_gesture_set_state (GTK_GESTURE (gesture_drag), GTK_EVENT_SEQUENCE_CLAIMED);
+
+      cancel_row_offset_animation (self);
+      cancel_deceleration (self);
+      offset_and_shuffle_rows_by_pixels (self, self->last_scroll_offset_y - offset_y);
+      self->last_scroll_offset_y = offset_y;
+    }
+
+  GCAL_EXIT;
 }
 
 static void
@@ -1345,10 +1470,9 @@ on_kinetic_scroll_done_cb (AdwAnimation  *animation,
 }
 
 static void
-on_scroll_controller_decelerate_cb (GtkEventControllerScroll *scroll_controller,
-                                    gdouble                   velocity_x,
-                                    gdouble                   velocity_y,
-                                    GcalMonthView            *self)
+on_controller_decelerate (GcalMonthView *self,
+                          gdouble velocity_x,
+                          gdouble velocity_y)
 {
   g_autoptr (AdwAnimationTarget) animation_target = NULL;
   gdouble row_height;
@@ -1399,6 +1523,19 @@ on_scroll_controller_decelerate_cb (GtkEventControllerScroll *scroll_controller,
 }
 
 static void
+on_scroll_controller_decelerate_cb (GtkEventControllerScroll *scroll_controller,
+                                    gdouble velocity_x,
+                                    gdouble velocity_y,
+                                    GcalMonthView *self)
+{
+  GCAL_ENTRY;
+
+  on_controller_decelerate (self, velocity_x, velocity_y);
+
+  GCAL_EXIT;
+}
+
+static void
 on_month_row_show_overflow_cb (GcalMonthViewRow *row,
                                GcalMonthCell    *cell,
                                GcalMonthView    *self)
@@ -1422,10 +1559,6 @@ on_month_row_show_overflow_cb (GcalMonthViewRow *row,
   gcal_month_popover_set_date (popover, gcal_month_cell_get_date (cell));
   gcal_month_popover_popup (popover);
 
-  /* FIXME: here we forcefully disable selection, but I wonder if there's a better
-   * way to do it.
-   */
-  gtk_event_controller_set_propagation_phase (self->motion_controller, GTK_PHASE_NONE);
   gcal_view_clear_marks (GCAL_VIEW (self));
 
   GCAL_EXIT;
@@ -1450,6 +1583,18 @@ on_month_popover_closed_cb (GcalMonthPopover *month_popover,
     }
 }
 
+static void
+on_scroll_swipe_gesture_swipe_cb (GtkGestureSwipe *swipe_gesture,
+                                  gdouble velocity_x,
+                                  gdouble velocity_y,
+                                  GcalMonthView *self)
+{
+  GCAL_ENTRY;
+
+  on_controller_decelerate (self, -velocity_x, -velocity_y);
+
+  GCAL_EXIT;
+}
 
 /*
  * GcalTimelineSubscriber iface
@@ -2003,6 +2148,10 @@ gcal_month_view_get_property (GObject    *object,
       g_value_set_enum (value, GTK_ORIENTATION_VERTICAL);
       break;
 
+    case PROP_NARROW:
+      g_value_set_boolean (value, self->is_narrow);
+      break;
+
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
     }
@@ -2020,6 +2169,10 @@ gcal_month_view_set_property (GObject      *object,
     {
     case PROP_DATE:
       gcal_view_set_date (GCAL_VIEW (self), g_value_get_boxed (value));
+      break;
+
+    case PROP_NARROW:
+      self->is_narrow = g_value_get_boolean (value);
       break;
 
     default:
@@ -2046,9 +2199,16 @@ gcal_month_view_class_init (GcalMonthViewClass *klass)
   g_object_class_override_property (object_class, PROP_DATE, "active-date");
   g_object_class_override_property (object_class, PROP_TIME_DIRECTION, "time-direction");
 
+  g_object_class_install_property (object_class, PROP_NARROW, g_param_spec_boolean ("narrow", NULL, NULL, TRUE,
+                                                                                    G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
+
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/calendar/ui/views/gcal-month-view.ui");
 
-  gtk_widget_class_bind_template_child (widget_class, GcalMonthView, motion_controller);
+  gtk_widget_class_bind_template_child (widget_class, GcalMonthView, select_long_press_gesture);
+  gtk_widget_class_bind_template_child (widget_class, GcalMonthView, select_click_gesture);
+  gtk_widget_class_bind_template_child (widget_class, GcalMonthView, select_drag_gesture);
+  gtk_widget_class_bind_template_child (widget_class, GcalMonthView, scroll_drag_gesture);
+  gtk_widget_class_bind_template_child (widget_class, GcalMonthView, scroll_swipe_gesture);
 
   gtk_widget_class_bind_template_child_full (widget_class, "label_0", FALSE, G_STRUCT_OFFSET (GcalMonthView, weekday_label[0]));
   gtk_widget_class_bind_template_child_full (widget_class, "label_1", FALSE, G_STRUCT_OFFSET (GcalMonthView, weekday_label[1]));
@@ -2058,16 +2218,21 @@ gcal_month_view_class_init (GcalMonthViewClass *klass)
   gtk_widget_class_bind_template_child_full (widget_class, "label_5", FALSE, G_STRUCT_OFFSET (GcalMonthView, weekday_label[5]));
   gtk_widget_class_bind_template_child_full (widget_class, "label_6", FALSE, G_STRUCT_OFFSET (GcalMonthView, weekday_label[6]));
 
-  gtk_widget_class_bind_template_callback (widget_class, on_click_gesture_pressed_cb);
-  gtk_widget_class_bind_template_callback (widget_class, on_click_gesture_released_cb);
-  gtk_widget_class_bind_template_callback (widget_class, on_discrete_scroll_controller_scroll_cb);
-  gtk_widget_class_bind_template_callback (widget_class, on_motion_controller_motion_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_select_long_press_gesture_cancelled_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_select_long_press_gesture_pressed_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_select_click_gesture_pressed_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_select_drag_gesture_drag_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_select_drag_gesture_end_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_scroll_drag_gesture_begin_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_scroll_drag_gesture_drag_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_scroll_swipe_gesture_swipe_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_scroll_controller_scroll_begin_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_scroll_controller_scroll_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_scroll_controller_scroll_end_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_scroll_controller_decelerate_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_key_controller_key_pressed_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_key_controller_key_released_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_discrete_scroll_controller_scroll_cb);
 
   gtk_widget_class_set_css_name (widget_class, "calendar-view");
 }
@@ -2108,6 +2273,11 @@ gcal_month_view_init (GcalMonthView *self)
 
   gtk_widget_set_parent (self->overflow.popover, GTK_WIDGET (self));
 
+  gtk_gesture_group (GTK_GESTURE (self->select_click_gesture), GTK_GESTURE (self->select_drag_gesture));
+  gtk_gesture_group (GTK_GESTURE (self->select_long_press_gesture), GTK_GESTURE (self->select_drag_gesture));
+
+  gtk_gesture_group (GTK_GESTURE (self->scroll_swipe_gesture), GTK_GESTURE (self->scroll_drag_gesture));
+
   now = g_date_time_new_now_local ();
   gcal_view_set_date (GCAL_VIEW (self), now);
 
@@ -2126,4 +2296,6 @@ gcal_month_view_init (GcalMonthView *self)
   self->dnd_widget = gcal_create_drop_target_widget ();
   gtk_widget_set_visible (self->dnd_widget, FALSE);
   gtk_widget_set_parent (self->dnd_widget, GTK_WIDGET (self));
+
+  adw_bind_property_to_css_class (G_OBJECT (self), "narrow", GTK_WIDGET (self), "narrow", 0);
 }

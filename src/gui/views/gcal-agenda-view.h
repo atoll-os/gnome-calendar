@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include "gcal-compact-month.h"
 #include "gcal-manager.h"
 #include "gcal-view.h"
 
@@ -25,5 +26,7 @@ G_BEGIN_DECLS
 
 #define GCAL_TYPE_AGENDA_VIEW (gcal_agenda_view_get_type ())
 G_DECLARE_FINAL_TYPE (GcalAgendaView, gcal_agenda_view, GCAL, AGENDA_VIEW, GtkBox)
+
+GcalCompactMonth*    gcal_agenda_view_get_month                  (GcalAgendaView *self);
 
 G_END_DECLS

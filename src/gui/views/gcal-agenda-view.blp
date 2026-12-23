@@ -3,16 +3,46 @@ using Gtk 4.0;
 template $GcalAgendaView: Box {
   orientation: vertical;
 
-  $GcalDateChooser date_chooser {
-    split-month-year: false;
-    vexpand: false;
-    valign: end;
-    active-date: bind template.active-date no-sync-create bidirectional;
+  GestureDrag {
+    propagation-phase: capture;
+    drag-begin => $on_drag_begin_cb(template) not-swapped;
+    drag-update => $on_drag_update_cb(template) not-swapped;
+    drag-end => $on_drag_end_cb(template) not-swapped;
+    cancel => $on_drag_cancel_cb(template) not-swapped;
   }
+
+  $GcalCompactMonth month {
+    notify::active-date => $on_month_date_changed_cb(template) not-swapped;
+    notify::collapsed => $on_month_collapsed_changed_cb(template) not-swapped;
+  }
+
+  Button collapse_button {
+    clicked => $on_collapse_button_clicked_cb(template) not-swapped;
+
+    child: Box {
+      halign: center;
+      spacing: 6;
+
+      Label week_label {}
+
+      Image collapse_icon {
+        icon-name: "pan-up-symbolic";
+        accessible-role: presentation;
+      }
+    };
+
+    styles [
+      "flat",
+      "collapse-button",
+    ]
+  }
+
+  Separator {}
 
   ScrolledWindow scrolled_window {
     hexpand: true;
     vexpand: true;
+    min-content-height: 96;
     hscrollbar-policy: never;
 
     ListView list_view {

@@ -53,3 +53,16 @@ weekgrid event {
 calendar-view.month-view event {
   margin: 0 1px 0 1px;
 }
+
+.narrow event widget.content {
+  font-size: 82%;
+  margin: 2px;
+}
+
+.narrow event .edge {
+  min-width: 4px;
+}
+
+.narrow event .timestamp-label {
+  font-size: 0;
+}
