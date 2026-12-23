@@ -199,9 +199,13 @@ update_today_action_enabled (GcalWindow *window)
 
   switch (window->active_view)
     {
+    case GCAL_WINDOW_VIEW_AGENDA:
+      /* The list begins with the active date */
+      enabled = gcal_date_time_compare_date (window->active_date, now) != 0;
+      break;
+
     case GCAL_WINDOW_VIEW_WEEK:
     case GCAL_WINDOW_VIEW_MONTH:
-    case GCAL_WINDOW_VIEW_AGENDA:
       enabled = g_date_time_get_year (window->active_date) != g_date_time_get_year (now) ||
                 g_date_time_get_week_of_year (window->active_date) !=  g_date_time_get_week_of_year (now);
 
@@ -526,11 +530,18 @@ add_or_remove_agenda_view_to_timeline (GcalWindow *self)
 {
   GcalContext *context = gcal_application_get_context (GCAL_DEFAULT_APPLICATION);
   GcalTimeline *timeline = gcal_manager_get_timeline (gcal_context_get_manager (context));
+  GcalCompactMonth *month = gcal_agenda_view_get_month (GCAL_AGENDA_VIEW (self->agenda_view));
 
   if (adw_view_stack_page_get_visible (self->agenda_page))
-    gcal_timeline_add_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->agenda_view));
+    {
+      gcal_timeline_add_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->agenda_view));
+      gcal_timeline_add_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (month));
+    }
   else
-    gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->agenda_view));
+    {
+      gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->agenda_view));
+      gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (month));
+    }
 }
 
 /*
@@ -1220,6 +1231,8 @@ gcal_window_dispose (GObject *object)
   gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->week_view));
   gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->month_view));
   gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->agenda_view));
+  gcal_timeline_remove_subscriber (timeline,
+                                   GCAL_TIMELINE_SUBSCRIBER (gcal_agenda_view_get_month (GCAL_AGENDA_VIEW (self->agenda_view))));
   gcal_timeline_remove_subscriber (timeline, GCAL_TIMELINE_SUBSCRIBER (self->date_chooser));
 
   g_clear_pointer (&self->quick_add_popover, gtk_widget_unparent);

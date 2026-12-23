@@ -33,5 +33,6 @@ G_DECLARE_FINAL_TYPE (GcalAgendaViewDayRow, gcal_agenda_view_day_row, GCAL, AGEN
 GcalAgendaViewDay *gcal_agenda_view_day_row_get_day (GcalAgendaViewDayRow *self);
 void               gcal_agenda_view_day_row_set_day (GcalAgendaViewDayRow *self,
                                                      GcalAgendaViewDay    *day);
+GList             *gcal_agenda_view_day_row_get_event_rows (GcalAgendaViewDayRow *self);
 
 G_END_DECLS

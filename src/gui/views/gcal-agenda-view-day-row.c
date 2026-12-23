@@ -297,3 +297,24 @@ gcal_agenda_view_day_row_set_day (GcalAgendaViewDayRow *self,
       g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_DAY]);
     }
 }
+
+/**
+ * gcal_agenda_view_day_row_get_event_rows:
+ * @self: a #GcalAgendaViewDayRow
+ *
+ * Returns: (transfer container) (element-type GtkListBoxRow): the rows of
+ *   the events, each with a #GcalEventWidget in it
+ */
+GList *
+gcal_agenda_view_day_row_get_event_rows (GcalAgendaViewDayRow *self)
+{
+  GtkListBoxRow *row;
+  GList *rows = NULL;
+
+  g_assert (GCAL_IS_AGENDA_VIEW_DAY_ROW (self));
+
+  for (gint i = 0; (row = gtk_list_box_get_row_at_index (self->listbox, i)); i++)
+    rows = g_list_prepend (rows, row);
+
+  return g_list_reverse (rows);
+}

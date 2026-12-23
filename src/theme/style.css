@@ -525,6 +525,13 @@ compactmonth button.compact-day:selected > label {
   font-weight: bold;
 }
 
+agenda-view > button.collapse-button {
+  min-height: 38px;
+  border-radius: 0;
+  color: var(--insensitive-fg-color);
+  font-size: smaller;
+}
+
 /*
  * Search
  */
