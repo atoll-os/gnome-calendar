@@ -652,11 +652,33 @@ on_window_new_event_cb (GSimpleAction *action,
   GcalEvent *event;
 
   self = GCAL_WINDOW (user_data);
-  start = g_date_time_new_utc (g_date_time_get_year (self->active_date),
-                               g_date_time_get_month (self->active_date),
-                               g_date_time_get_day_of_month (self->active_date),
-                               0, 0, 0);
-  end = g_date_time_add_days (start, 1);
+
+  if (self->narrow)
+    {
+      g_autoptr (GDateTime) now = g_date_time_new_now_local ();
+      g_autoptr (GDateTime) hour_start = NULL;
+      gint hour = g_date_time_get_hour (now);
+
+      /* Before midnight the next hour is tomorrow. An event on another day stays on that day */
+      if (gcal_date_time_compare_date (self->active_date, now) != 0)
+        hour = MIN (hour, 22);
+
+      /* There is no grid to choose an hour in, so begin with the next one */
+      hour_start = g_date_time_new_local (g_date_time_get_year (self->active_date),
+                                          g_date_time_get_month (self->active_date),
+                                          g_date_time_get_day_of_month (self->active_date),
+                                          hour, 0, 0);
+      start = g_date_time_add_hours (hour_start, 1);
+      end = g_date_time_add_hours (start, 1);
+    }
+  else
+    {
+      start = g_date_time_new_utc (g_date_time_get_year (self->active_date),
+                                   g_date_time_get_month (self->active_date),
+                                   g_date_time_get_day_of_month (self->active_date),
+                                   0, 0, 0);
+      end = g_date_time_add_days (start, 1);
+    }
 
   manager = gcal_context_get_manager (context);
   comp = build_component_from_details ("", start, end);
