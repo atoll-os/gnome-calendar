@@ -29,6 +29,8 @@ src/gui/event-editor/gcal-attendees-section.c
 src/gui/event-editor/gcal-date-chooser-row.blp
 src/gui/event-editor/gcal-date-time-chooser.blp
 src/gui/event-editor/gcal-date-time-chooser.c
+src/gui/event-editor/gcal-event-details-page.blp
+src/gui/event-editor/gcal-event-details-page.c
 src/gui/event-editor/gcal-event-editor-dialog.blp
 src/gui/event-editor/gcal-event-editor-dialog.c
 src/gui/event-editor/gcal-multi-choice.c

@@ -25,6 +25,7 @@
 #include "gcal-context.h"
 #include "gcal-debug.h"
 #include "gcal-event-attendee.h"
+#include "gcal-event-details-page.h"
 #include "gcal-event-editor-dialog.h"
 #include "gcal-event-editor-section.h"
 #include "gcal-event.h"
@@ -61,6 +62,7 @@ struct _GcalEventEditorDialog
   GcalEventEditorSection   *summary_section;
   GcalEventEditorSection   *attendees_section;
   GtkWidget                *nav_view;
+  GtkWidget                *details_page;
   GtkWidget                *main_page;
   GtkWidget                *attendee_details_page;
 
@@ -72,6 +74,7 @@ struct _GcalEventEditorDialog
 
   /* flags */
   gboolean          event_is_new;
+  gboolean          show_details;
   gboolean          writable;
 };
 
@@ -142,6 +145,8 @@ set_event (GcalEventEditorDialog *self,
   g_clear_pointer (&self->edited_event, g_object_unref);
 
   g_set_object (&self->event, event);
+
+  gcal_event_details_page_set_event (GCAL_EVENT_DETAILS_PAGE (self->details_page), event);
 
   if (!event)
     GCAL_RETURN ();
@@ -363,7 +368,18 @@ on_cancel_button_clicked_cb (GtkButton             *button,
 {
   GCAL_ENTRY;
 
-  clear_and_hide_dialog (self);
+  if (self->show_details)
+    {
+      /* Forget the changes, and go back to where the editor was opened */
+      set_event (self, self->event, FALSE);
+      adw_navigation_view_pop_to_page (ADW_NAVIGATION_VIEW (self->nav_view),
+                                       ADW_NAVIGATION_PAGE (self->details_page));
+      gtk_widget_grab_focus (self->details_page);
+    }
+  else
+    {
+      clear_and_hide_dialog (self);
+    }
 
   GCAL_EXIT;
 }
@@ -383,9 +399,24 @@ on_ask_recurrence_response_delete_cb (GcalEvent             *event,
 }
 
 static void
-on_delete_row_activated_cb (AdwButtonRow          *button,
-                            GcalEventEditorDialog *self)
+on_event_editor_edit_action_activated_cb (GtkWidget  *widget,
+                                          const char *action_name,
+                                          GVariant   *param)
 {
+  GcalEventEditorDialog *self = GCAL_EVENT_EDITOR_DIALOG (widget);
+
+  adw_dialog_set_follows_content_size (ADW_DIALOG (self), FALSE);
+  adw_navigation_view_push (ADW_NAVIGATION_VIEW (self->nav_view),
+                            ADW_NAVIGATION_PAGE (self->main_page));
+  validate (self);
+}
+
+static void
+on_event_editor_delete_action_activated_cb (GtkWidget  *widget,
+                                            const char *action_name,
+                                            GVariant   *param)
+{
+  GcalEventEditorDialog *self = GCAL_EVENT_EDITOR_DIALOG (widget);
   GcalRecurrenceModType mod = GCAL_RECURRENCE_MOD_THIS_ONLY;
 
   GCAL_ENTRY;
@@ -562,6 +593,7 @@ gcal_event_editor_dialog_class_init (GcalEventEditorDialogClass *klass)
   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
 
   g_type_ensure (GCAL_TYPE_CALENDAR_COMBO_ROW);
+  g_type_ensure (GCAL_TYPE_EVENT_DETAILS_PAGE);
   g_type_ensure (GCAL_TYPE_NOTES_SECTION);
   g_type_ensure (GCAL_TYPE_REMINDERS_SECTION);
   g_type_ensure (GCAL_TYPE_SCHEDULE_SECTION);
@@ -628,13 +660,15 @@ gcal_event_editor_dialog_class_init (GcalEventEditorDialogClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, attendees_section);
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, summary_section);
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, nav_view);
+  gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, details_page);
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, main_page);
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, attendee_details_page);
 
   /* callbacks */
   gtk_widget_class_bind_template_callback (widget_class, on_cancel_button_clicked_cb);
-  gtk_widget_class_bind_template_callback (widget_class, on_delete_row_activated_cb);
 
+  gtk_widget_class_install_action (widget_class, "event-editor.delete", NULL, on_event_editor_delete_action_activated_cb);
+  gtk_widget_class_install_action (widget_class, "event-editor.edit", NULL, on_event_editor_edit_action_activated_cb);
   gtk_widget_class_install_action (widget_class, "event-editor.save", NULL, on_event_editor_save_action_activated_cb);
   gtk_widget_class_install_action (widget_class, "event-editor.show-attendees-detail-page", "u",
                                    on_show_attendees_detail_page_action_activated_cb);
@@ -696,11 +730,44 @@ gcal_event_editor_dialog_present_event (GcalEventEditorDialog *self,
 {
   g_return_if_fail (GCAL_IS_EVENT_EDITOR_DIALOG (self));
 
+  self->show_details = FALSE;
   set_event (self, event, new_event);
+
+  adw_dialog_set_follows_content_size (ADW_DIALOG (self), FALSE);
+  adw_navigation_view_replace (ADW_NAVIGATION_VIEW (self->nav_view),
+                               (AdwNavigationPage *[]) { ADW_NAVIGATION_PAGE (self->main_page) }, 1);
 
   adw_dialog_present (ADW_DIALOG (self), parent);
 
   validate (self);
 
   gtk_widget_grab_focus (GTK_WIDGET (self->summary_section));
+}
+
+/**
+ * gcal_event_editor_dialog_present_details:
+ * @self: a #GcalEventEditorDialog
+ * @parent: a widget within the toplevel
+ * @event: a #GcalEvent
+ *
+ * Presents a page that shows @event, from where it can be edited or deleted.
+ */
+void
+gcal_event_editor_dialog_present_details (GcalEventEditorDialog *self,
+                                          GtkWidget             *parent,
+                                          GcalEvent             *event)
+{
+  g_return_if_fail (GCAL_IS_EVENT_EDITOR_DIALOG (self));
+  g_return_if_fail (GCAL_IS_EVENT (event));
+
+  self->show_details = TRUE;
+  set_event (self, event, FALSE);
+
+  adw_dialog_set_follows_content_size (ADW_DIALOG (self), TRUE);
+  adw_navigation_view_replace (ADW_NAVIGATION_VIEW (self->nav_view),
+                               (AdwNavigationPage *[]) { ADW_NAVIGATION_PAGE (self->details_page) }, 1);
+
+  adw_dialog_present (ADW_DIALOG (self), parent);
+
+  gtk_widget_grab_focus (self->details_page);
 }

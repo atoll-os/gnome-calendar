@@ -979,7 +979,12 @@ event_activated (GcalView        *view,
 
   g_set_weak_pointer (&self->last_focused_widget, find_first_focusable_widget (GTK_WIDGET (event_widget)));
 
-  gcal_event_widget_show_preview (event_widget, event_preview_cb, user_data);
+  if (self->narrow)
+    gcal_event_editor_dialog_present_details (self->event_editor,
+                                              GTK_WIDGET (self),
+                                              gcal_event_widget_get_event (event_widget));
+  else
+    gcal_event_widget_show_preview (event_widget, event_preview_cb, user_data);
 }
 
 static void

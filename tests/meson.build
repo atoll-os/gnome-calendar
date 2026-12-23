@@ -35,6 +35,7 @@ tests = [
   'daylight-saving',
   'discoverer',
   'event',
+  'event-details',
   'event-list',
   'internals',
   'range',

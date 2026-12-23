@@ -1,0 +1,218 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $GcalEventDetailsPage: Adw.NavigationPage {
+  title: _("Event Details");
+
+  child: Adw.ToolbarView toolbar_view {
+    [top]
+    Adw.HeaderBar {
+      [start]
+      Button export_button {
+        icon-name: "share-symbolic";
+        tooltip-text: _("Export Event");
+        clicked => $on_export_button_clicked_cb(template) not-swapped;
+      }
+    }
+
+    [bottom]
+    Adw.Clamp {
+      maximum-size: 478;
+
+      child: Box {
+        homogeneous: true;
+        spacing: 12;
+
+        styles [
+          "event-details-actions",
+        ]
+
+        Button {
+          label: _("_Delete");
+          use-underline: true;
+          can-shrink: true;
+          action-name: "event-editor.delete";
+
+          styles [
+            "destructive-action",
+          ]
+        }
+
+        Button edit_button {
+          label: _("_Edit");
+          use-underline: true;
+          can-shrink: true;
+          action-name: "event-editor.edit";
+
+          styles [
+            "suggested-action",
+          ]
+        }
+      };
+    }
+
+    content: ScrolledWindow {
+      hscrollbar-policy: never;
+      propagate-natural-height: true;
+
+      child: Adw.Clamp {
+        child: Box {
+          orientation: vertical;
+          spacing: 18;
+          margin-top: 6;
+          margin-bottom: 18;
+          margin-start: 18;
+          margin-end: 18;
+
+          Box {
+            orientation: vertical;
+            spacing: 6;
+
+            Label summary_label {
+              xalign: 0.0;
+              wrap: true;
+              wrap-mode: word_char;
+              selectable: true;
+
+              accessibility {
+                level: 1;
+              }
+
+              accessible-role: heading;
+
+              styles [
+                "title-2",
+              ]
+            }
+
+            Label schedule_label {
+              xalign: 0.0;
+              wrap: true;
+            }
+          }
+
+          ListBox {
+            selection-mode: none;
+
+            styles [
+              "boxed-list",
+            ]
+
+            Adw.ActionRow location_row {
+              title: _("Location");
+              use-markup: false;
+              subtitle-selectable: true;
+
+              styles [
+                "property",
+              ]
+
+              [suffix]
+              Button {
+                icon-name: "map-symbolic";
+                tooltip-text: _("Open Location");
+                valign: center;
+                clicked => $on_map_button_clicked_cb(template) not-swapped;
+
+                styles [
+                  "flat",
+                  "touch-target",
+                ]
+              }
+            }
+
+            Adw.ActionRow meeting_row {
+              title: _("Video Conference");
+              use-markup: false;
+              subtitle-lines: 2;
+
+              styles [
+                "property",
+              ]
+
+              [suffix]
+              Button {
+                label: _("_Join");
+                use-underline: true;
+                valign: center;
+                clicked => $on_join_button_clicked_cb(template) not-swapped;
+
+                styles [
+                  "touch-target",
+                ]
+              }
+            }
+
+            Adw.ActionRow recurrence_row {
+              title: _("Repeat");
+
+              styles [
+                "property",
+              ]
+            }
+
+            Adw.ActionRow reminders_row {
+              title: _("Reminders");
+
+              styles [
+                "property",
+              ]
+            }
+
+            Adw.ActionRow attendees_row {
+              title: _("Participants");
+              activatable: true;
+              action-name: "event-editor.show-attendees-detail-page";
+
+              styles [
+                "property",
+              ]
+
+              [suffix]
+              Image {
+                icon-name: "go-next-symbolic";
+                accessible-role: presentation;
+              }
+            }
+
+            Adw.ActionRow calendar_row {
+              title: _("Calendar");
+              use-markup: false;
+
+              styles [
+                "property",
+              ]
+
+              [suffix]
+              Image calendar_color {
+                accessible-role: presentation;
+              }
+            }
+          }
+
+          Box notes_box {
+            orientation: vertical;
+            spacing: 6;
+
+            Label {
+              label: _("Notes");
+              xalign: 0.0;
+
+              styles [
+                "heading",
+              ]
+            }
+
+            Label notes_label {
+              xalign: 0.0;
+              wrap: true;
+              wrap-mode: word_char;
+              selectable: true;
+              use-markup: true;
+            }
+          }
+        };
+      };
+    };
+  };
+}

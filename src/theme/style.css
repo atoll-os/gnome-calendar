@@ -536,3 +536,17 @@ syncindicator {
    background-color: color-mix(in srgb, currentColor 10%, transparent);
    padding: 6px 9px;
 }
+
+/* The page of an event */
+.event-details-actions {
+  padding: 12px;
+}
+
+.event-details-actions > button {
+  min-height: 38px;
+}
+
+button.touch-target {
+  min-width: 38px;
+  min-height: 38px;
+}
