@@ -186,7 +186,7 @@ event_details_notes (void)
   g_autoptr (GtkLabel) label = NULL;
 
   /* Only a label knows what a label takes */
-  if (gtk_is_initialized ())
+  if (gdk_display_get_default ())
     label = g_object_ref_sink (GTK_LABEL (gtk_label_new (NULL)));
 
   for (size_t i = 0; i < G_N_ELEMENTS (notes); i++)
@@ -211,7 +211,7 @@ event_details_notes_of_two_events (void)
 {
   g_autoptr (GtkLabel) label = NULL;
 
-  if (!gtk_is_initialized ())
+  if (!gdk_display_get_default ())
     {
       g_test_skip ("No display");
       return;

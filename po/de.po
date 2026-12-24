@@ -1527,13 +1527,20 @@ msgstr "Woche"
 msgid "Agenda"
 msgstr "Agenda"
 
-#: src/gui/gcal-window.c:1018
-msgid "Another event deleted"
-msgstr "Weiteren Termin gelöscht"
-
-#: src/gui/gcal-window.c:1018
+#: src/gui/gcal-deleted-events.c:233
 msgid "Event deleted"
-msgstr "Termin gelöscht"
+msgstr "Gelöscht"
+
+#: src/gui/gcal-deleted-events.c:235
+#, c-format
+msgid "%u event deleted"
+msgid_plural "%u events deleted"
+msgstr[0] "%u gelöscht"
+msgstr[1] "%u gelöscht"
+
+#: src/gui/event-editor/gcal-event-editor-dialog.c:131
+msgid "_Add"
+msgstr "_Hinzufügen"
 
 #: src/gui/gcal-window.c:1083
 msgid "Could not import some files: Not ICS files"

@@ -26,6 +26,7 @@
 #include "config.h"
 #include "gcal-date-chooser.h"
 #include "gcal-debug.h"
+#include "gcal-deleted-events.h"
 #include "gcal-drop-overlay.h"
 #include "gcal-event-editor-dialog.h"
 #include "gcal-event-widget.h"
@@ -44,6 +45,9 @@
 #include "importer/gcal-import-dialog.h"
 
 #include <glib/gi18n.h>
+#ifdef HAVE_PRIEL
+#include <priel.h>
+#endif
 #include <libecal/libecal.h>
 
 /**
@@ -104,6 +108,7 @@ struct _GcalWindow
   AdwViewStackPage       *agenda_page;
   GtkWidget              *header_bar;
   AdwToastOverlay        *overlay;
+  AdwToastOverlay        *views_overlay;
   AdwViewStack           *views_stack;
   GtkWidget              *week_view;
   GtkWidget              *month_view;
@@ -116,6 +121,9 @@ struct _GcalWindow
   /* header_bar widgets */
   GtkWidget          *calendars_list;
   GtkWidget          *menu_button;
+  GtkWidget          *win_menu;
+  GtkWidget          *search_row;
+  GtkRevealer        *search_revealer;
 
   GcalEventEditorDialog *event_editor;
   GcalCalendarManagementDialog *calendar_management;
@@ -142,7 +150,7 @@ struct _GcalWindow
 
   NewEventData       *event_creation_data;
 
-  AdwToast           *delete_event_toast;
+  GcalDeletedEvents  *deleted_events;
 
   gint                open_edit_dialog_timeout_id;
 
@@ -730,39 +738,86 @@ on_window_today_activated_cb (GSimpleAction *action,
   update_active_date (self, today);
 }
 
+/* It cannot take the focus before the revealer has shown it */
 static void
-on_window_undo_delete_event_cb (GSimpleAction *action,
-                                GVariant      *param,
-                                gpointer       user_data)
+on_search_row_map_cb (GcalSearchButton *search_row,
+                      GcalWindow       *self)
 {
-  g_autoptr (GList) widgets = NULL;
-  GcalRecurrenceModType modifier;
-  GcalWindow *self;
-  GcalEvent *event;
-
-  GCAL_ENTRY;
-
-  self = GCAL_WINDOW (user_data);
-
-  if (!self->delete_event_toast)
-    GCAL_RETURN ();
-
-  event = g_object_get_data (G_OBJECT (self->delete_event_toast), "event");
-  modifier = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (self->delete_event_toast), "modifier"));
-
-  g_assert (event != NULL);
-
-  /* Show the hidden to-be-deleted events */
-  widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (self->views[self->active_view]),
-                                            modifier,
-                                            gcal_event_get_uid (event));
-
-  g_list_foreach (widgets, (GFunc) show_widget, NULL);
-
-  g_clear_object (&self->delete_event_toast);
-
-  GCAL_EXIT;
+  gtk_widget_grab_focus (GTK_WIDGET (search_row));
 }
+
+static void
+on_search_row_closed_cb (GcalSearchButton *search_row,
+                         GcalWindow       *self)
+{
+  gtk_revealer_set_reveal_child (self->search_revealer, FALSE);
+}
+
+#ifdef HAVE_PRIEL
+/* There is seldom a keyboard with a narrow window */
+static GMenuModel*
+copy_menu_without_shortcuts (GMenuModel *model)
+{
+  GMenu *copy = g_menu_new ();
+
+  for (gint i = 0; i < g_menu_model_get_n_items (model); i++)
+    {
+      g_autoptr (GMenuModel) section = g_menu_model_get_item_link (model, i, G_MENU_LINK_SECTION);
+      g_autoptr (GMenuItem) item = g_menu_item_new_from_model (model, i);
+      g_autofree gchar *action = NULL;
+
+      g_menu_model_get_item_attribute (model, i, G_MENU_ATTRIBUTE_ACTION, "s", &action);
+      if (g_strcmp0 (action, "app.shortcuts") == 0)
+        continue;
+
+      if (section)
+        {
+          g_autoptr (GMenuModel) section_copy = copy_menu_without_shortcuts (section);
+
+          g_menu_item_set_section (item, section_copy);
+        }
+      g_menu_append_item (copy, item);
+    }
+
+  return G_MENU_MODEL (copy);
+}
+
+static void
+on_menu_sheet_closed_cb (PrielMenuSheet *sheet,
+                         GcalWindow     *self)
+{
+  priel_menu_sheet_set_custom_child (sheet, "weather", NULL);
+  gtk_popover_menu_add_child (GTK_POPOVER_MENU (self->win_menu), GTK_WIDGET (self->weather_settings), "weather");
+  gtk_menu_button_popdown (GTK_MENU_BUTTON (self->menu_button));
+}
+
+/* GTK calls this before each opening. Without a popover the button leaves it to us */
+static void
+create_main_menu_cb (GtkMenuButton *button,
+                     gpointer       user_data)
+{
+  g_autoptr (GMenuModel) model = NULL;
+  GcalWindow *self = GCAL_WINDOW (user_data);
+  AdwDialog *sheet;
+
+  if (!self->narrow)
+    {
+      if (!gtk_menu_button_get_popover (button))
+        gtk_menu_button_set_popover (button, self->win_menu);
+      return;
+    }
+
+  gtk_menu_button_set_popover (button, NULL);
+  gtk_popover_menu_remove_child (GTK_POPOVER_MENU (self->win_menu), GTK_WIDGET (self->weather_settings));
+
+  model = copy_menu_without_shortcuts (gtk_popover_menu_get_menu_model (GTK_POPOVER_MENU (self->win_menu)));
+  sheet = priel_menu_sheet_new (model);
+  adw_dialog_set_title (sheet, _("Main Menu"));
+  priel_menu_sheet_set_custom_child (PRIEL_MENU_SHEET (sheet), "weather", GTK_WIDGET (self->weather_settings));
+  g_signal_connect_object (sheet, "closed", G_CALLBACK (on_menu_sheet_closed_cb), self, 0);
+  adw_dialog_present (sheet, GTK_WIDGET (button));
+}
+#endif
 
 static void
 on_breakpoint_changed (GObject *object,
@@ -1030,30 +1085,39 @@ event_activated (GcalView        *view,
 }
 
 static void
-on_toast_dismissed_cb (AdwToast   *toast,
-                       GcalWindow *self)
+on_deleted_events_remove_cb (GcalDeletedEvents     *deleted_events,
+                             GcalEvent             *event,
+                             GcalRecurrenceModType  modifier,
+                             GcalWindow            *self)
 {
   GcalContext *context = gcal_application_get_context (GCAL_DEFAULT_APPLICATION);
-  GcalRecurrenceModType modifier;
-  GcalManager *manager;
-  GcalEvent *event;
 
-  GCAL_ENTRY;
+  gcal_manager_remove_event (gcal_context_get_manager (context), event, modifier);
+}
 
-  /* If we undid the removal, the stored toast is gone at this point */
-  if (!self->delete_event_toast)
-    GCAL_RETURN();
+static void
+for_each_event_widget (GcalWindow            *self,
+                       GcalEvent             *event,
+                       GcalRecurrenceModType  modifier,
+                       GFunc                  func)
+{
+  GtkWidget *views[] = { self->week_view, self->month_view, self->agenda_view, self->date_chooser };
 
-  manager = gcal_context_get_manager (context);
-  event = g_object_get_data (G_OBJECT (toast), "event");
-  modifier = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (toast), "modifier"));
+  for (guint i = 0; i < G_N_ELEMENTS (views); i++)
+    {
+      g_autoptr (GList) widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (views[i]), modifier, gcal_event_get_uid (event));
 
-  g_assert (event != NULL);
+      g_list_foreach (widgets, func, NULL);
+    }
+}
 
-  gcal_manager_remove_event (manager, event, modifier);
-  g_clear_object (&self->delete_event_toast);
-
-  GCAL_EXIT;
+static void
+on_deleted_events_restore_cb (GcalDeletedEvents     *deleted_events,
+                              GcalEvent             *event,
+                              GcalRecurrenceModType  modifier,
+                              GcalWindow            *self)
+{
+  for_each_event_widget (self, event, modifier, (GFunc) show_widget);
 }
 
 static void
@@ -1062,40 +1126,10 @@ on_event_editor_dialog_remove_event_cb (GcalEventEditorDialog *edit_dialog,
                                         GcalRecurrenceModType  modifier,
                                         GcalWindow            *self)
 {
-  g_autoptr (AdwToast) toast = NULL;
-  g_autoptr (GList) widgets = NULL;
-  g_autoptr (GList) agenda_view_widgets = NULL;
-  g_autoptr (GList) date_chooser_widgets = NULL;
-  GcalView *view;
-  gboolean has_deleted_event;
-
   GCAL_ENTRY;
 
-  has_deleted_event = self->delete_event_toast != NULL;
-  if (self->delete_event_toast)
-    adw_toast_dismiss (self->delete_event_toast);
-  self->delete_event_toast = NULL;
-
-  toast = adw_toast_new (has_deleted_event ? _("Another event deleted") : _("Event deleted"));
-  adw_toast_set_timeout (toast, 5);
-  adw_toast_set_button_label (toast, _("_Undo"));
-  adw_toast_set_action_name (toast, "win.undo-delete-event");
-  g_object_set_data_full (G_OBJECT (toast), "event", g_object_ref (event), g_object_unref);
-  g_object_set_data (G_OBJECT (toast), "modifier", GINT_TO_POINTER (modifier));
-  g_signal_connect (toast, "dismissed", G_CALLBACK (on_toast_dismissed_cb), self);
-
-  adw_toast_overlay_add_toast (self->overlay, g_object_ref (toast));
-  self->delete_event_toast = g_steal_pointer (&toast);
-
-  /* hide widget of the event */
-  view = GCAL_VIEW (self->views[self->active_view]);
-  widgets = gcal_view_get_children_by_uuid (view, modifier, gcal_event_get_uid (event));
-  agenda_view_widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (self->agenda_view), modifier, gcal_event_get_uid (event));
-  date_chooser_widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (self->date_chooser), modifier, gcal_event_get_uid (event));
-
-  g_list_foreach (widgets, (GFunc) hide_widget, NULL);
-  g_list_foreach (agenda_view_widgets, (GFunc) hide_widget, NULL);
-  g_list_foreach (date_chooser_widgets, (GFunc) hide_widget, NULL);
+  gcal_deleted_events_add (self->deleted_events, event, modifier);
+  for_each_event_widget (self, event, modifier, (GFunc) hide_widget);
 
   GCAL_EXIT;
 }
@@ -1294,8 +1328,14 @@ gcal_window_dispose (GObject *object)
 
   g_clear_weak_pointer (&self->last_focused_widget);
 
-  if (self->delete_event_toast)
-    adw_toast_dismiss (self->delete_event_toast);
+#ifdef HAVE_PRIEL
+  if (self->menu_button)
+    gtk_menu_button_set_create_popup_func (GTK_MENU_BUTTON (self->menu_button), NULL, NULL, NULL);
+  g_clear_object (&self->win_menu);
+#endif
+
+  /* What waits for its toast is deleted now */
+  g_clear_object (&self->deleted_events);
 
   G_OBJECT_CLASS (gcal_window_parent_class)->dispose (object);
 }
@@ -1509,16 +1549,22 @@ gcal_window_class_init (GcalWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, month_view);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, quick_add_popover);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, overlay);
+  gtk_widget_class_bind_template_child (widget_class, GcalWindow, views_overlay);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, split_view);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, sync_indicator);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, search_button);
+  gtk_widget_class_bind_template_child (widget_class, GcalWindow, search_revealer);
+  gtk_widget_class_bind_template_child (widget_class, GcalWindow, search_row);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, views_stack);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, weather_settings);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, week_view);
+  gtk_widget_class_bind_template_child (widget_class, GcalWindow, win_menu);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, drop_overlay);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, drop_target);
 
   gtk_widget_class_bind_template_callback (widget_class, on_breakpoint_changed);
+  gtk_widget_class_bind_template_callback (widget_class, on_search_row_map_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_search_row_closed_cb);
   gtk_widget_class_bind_template_callback (widget_class, view_changed);
   gtk_widget_class_bind_template_callback (widget_class, get_previous_date_icon);
   gtk_widget_class_bind_template_callback (widget_class, get_previous_date_tooltip);
@@ -1560,7 +1606,6 @@ gcal_window_init (GcalWindow *self)
     {"previous-date", on_window_previous_date_activated_cb },
     {"show-calendars", on_show_calendars_action_activated },
     {"today", on_window_today_activated_cb },
-    {"undo-delete-event", on_window_undo_delete_event_cb },
   };
 
   /* Setup actions */
@@ -1579,6 +1624,16 @@ gcal_window_init (GcalWindow *self)
 
   self->active_date = g_date_time_new_from_unix_local (0);
   self->rtl = gtk_widget_get_direction (GTK_WIDGET (self)) == GTK_TEXT_DIR_RTL;
+
+  self->deleted_events = gcal_deleted_events_new (self->views_overlay);
+  g_signal_connect_object (self->deleted_events, "remove", G_CALLBACK (on_deleted_events_remove_cb), self, 0);
+  g_signal_connect_object (self->deleted_events, "restore", G_CALLBACK (on_deleted_events_restore_cb), self, 0);
+
+#ifdef HAVE_PRIEL
+  /* The button lets go of it while the window is narrow */
+  g_object_ref (self->win_menu);
+  gtk_menu_button_set_create_popup_func (GTK_MENU_BUTTON (self->menu_button), create_main_menu_cb, self, NULL);
+#endif
 
   /* devel styling */
   if (g_strcmp0 (PROFILE, "Devel") == 0)
@@ -1635,6 +1690,13 @@ gcal_window_set_search_query (GcalWindow  *self,
                               const gchar *query)
 {
   g_return_if_fail (GCAL_IS_WINDOW (self));
+
+  if (self->narrow)
+    {
+      gtk_revealer_set_reveal_child (self->search_revealer, TRUE);
+      gcal_search_button_search (GCAL_SEARCH_BUTTON (self->search_row), query);
+      return;
+    }
 
   gcal_search_button_search (GCAL_SEARCH_BUTTON (self->search_button), query);
 }
