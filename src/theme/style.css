@@ -640,9 +640,29 @@ window.narrow-window toolbarview > .bottom-bar actionbar button {
   min-width: 38px;
 }
 
-window.narrow-window toolbarview > .top-bar headerbar button {
-  min-height: 38px;
-  min-width: 38px;
+/* 44px to touch, 34px to see: the border is not painted, but a part of the button */
+window.narrow-window headerbar button {
+  min-height: 34px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border: 5px solid transparent;
+  border-radius: 14px;
+  background-clip: padding-box;
+  margin: -5px -3px;
+  outline-offset: -7px;
+}
+
+window.narrow-window headerbar button.image-button,
+window.narrow-window headerbar menubutton > button {
+  min-width: 34px;
+  padding: 0;
+}
+
+window.narrow-window headerbar windowcontrols > button.image-button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
 }
 
 /* The search has a row of its own there */
@@ -675,8 +695,13 @@ window.narrow-window popover.menu modelbutton {
 
 /* Leave room for the title between the buttons */
 window.narrow-window dialog headerbar button.text-button {
-  padding-left: 10px;
-  padding-right: 10px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+window.narrow-window dialog headerbar windowtitle label {
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* Sheets that ask for a date or a time */
