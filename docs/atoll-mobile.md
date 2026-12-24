@@ -26,25 +26,33 @@ pixel for pixel, light and dark.
 | Drag the month up to fold it to one week; swipe sideways then for the next week | the button "Week 52" below it, which also tells the week |
 | Today and New Event at the bottom edge. New Event begins with the next full hour | Ctrl+N |
 | An event opens in a sheet with time, place, people, notes, and Delete and Edit at the bottom | - |
-| Date and time are rows that open a sheet: a month, or a key for each hour and every fifth minute, and two buttons for the minutes in between. 12 and 24 hours | keys are buttons, so Tab and Enter work |
+| Date and time are rows that open a sheet: a month, or `PrielTimePicker`, whose numbers a finger rolls. 12 and 24 hours, as the system has it | arrows, or a tap on a number and the keyboard; Enter sets the time |
 | Manage Calendars is in the main menu | - |
 
 Targets are at least 48 px high. The month, the sheets and the editor fit at 150 % text size, and are mirrored for
 languages that are written from right to left.
 
-For wide windows too: the end of an all-day event of several days in the list is its last day, not the day after, and
-the map opens for a place with a space in its name (Calendar ended there).
+For wide windows too: whoever changes the start of an event moves all of it, so the end keeps its distance. Changing
+the end changes how long it takes. The end of an all-day event of several days in the list is its last day, not the
+day after, and the map opens for a place with a space in its name (Calendar ended there).
 
 ## Left out
 
-- **Priel.** Its view pager wants a fixed set of pages, and months have no end. Its pull to refresh would fight with
-  dragging the month down. The time picker is atoll-os/priel#22; when it is there, it takes the place of the time sheet.
+- **The view pager of Priel.** It wants a fixed set of pages, and months have no end. Its pull to refresh would fight with
+  dragging the month down.
+- **The adaptive pane of Priel for the details of an event.** It would be one widget for the sheet and the popover of the
+  wide window. The page stays, because
+  - it shares its dialog with the editor and the list of people: Edit goes on to the next page and Cancel comes back. The
+    pane has no pages, so the editor would be a second dialog on top of it.
+  - what the pane is good at is there: the page stays open, at the same line, when the phone is turned. Twelve paragraphs
+    of notes and 15 people were tried; they scroll, and Delete and Edit stay at the bottom.
+  - the popover of the wide window is upstream's. It would have to be replaced and carried, for nothing one can see.
+- **A date picker of Priel.** There is none; its design names `GtkCalendar`, which the date sheet has.
 - **Names of events in the month.** A column is 50 px wide. The names are in the list.
 - **The week view.** Seven columns with hours do not fit; the folded month with the list does its work.
 
 ## Known limits
 
-- An earlier start leaves the end where it was, a later one moves it along. That is upstream's rule, shared with wide windows.
 - Held sideways, a phone is 780 px wide and gets the layout for wide windows.
 - The dots of a deleted event stay until the message with "Undo" is gone.
 - An event that is asked for by its id is found in the months around the one that shows, as in the wide window.
