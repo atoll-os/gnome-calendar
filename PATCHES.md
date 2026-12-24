@@ -27,6 +27,12 @@ Every commit is written so that it could go upstream; offering one there is done
 | event-editor: Move the end along with the start | Atoll | carried; for wide windows too |
 | event-editor: Set times with Priel's time picker | Atoll | carried; the widget is from [Priel](https://github.com/atoll-os/priel) |
 | event-editor: Leave Enter to Priel's time picker | Atoll | carried; can be squashed into the one above it |
+| window: One undo for events deleted in a row | Atoll | carried; for wide windows too |
+| window: Search in a row of its own when narrow | Atoll | carried |
+| window: Main menu as a sheet when narrow | Atoll | carried; needs Priel |
+| window: Header buttons that look as usual | Atoll | goes when [Priel](https://github.com/atoll-os/priel/issues/50) has them |
+| event-editor: Say "Add" for a new event | Atoll | carried; for wide windows too |
+| tests: Skip the details page without a display | Atoll | carried |
 | Update German translation | Atoll | carried |
 | docs: Describe Atoll's changes | Atoll | stays here |
 
@@ -56,12 +62,13 @@ the start, and places with spaces in the address of the map.
 
 The time picker is `PrielTimePicker`, from version 0.0.7 on. The feature `priel` of meson is `auto`: without the library
 the sheet has keys for the hours and minutes instead. A package passes `-Dpriel=enabled`, so that a missing library stops
-the build. The two sheets are `gcal-time-sheet-priel.c` and `gcal-time-sheet.c`; one of them is built.
+the build. The main menu of a narrow window is `PrielMenuSheet`; without the library it stays a popover. The two sheets are `gcal-time-sheet-priel.c` and `gcal-time-sheet.c`; one of them is built.
 
 ## Tests
 
 `meson test` covers the new code: `test-compact-month` (the steps of a swipe, the dots, what a screen reader says, the
 keyboard focus while a page slides), `test-event-details` (the texts on the page of an event, and that a label takes
 the notes as online calendars write them), `test-time-sheet` (typing into the picker, 12 and 24 hours, Enter; or the
-keys, without Priel), cases in `test-internals` for the end that moves with the start and one in `test-utils` for the
+keys, without Priel), `test-deleted-events` (Undo brings back all, nothing is final while its button shows, a window that
+closes), `test-search-row` (the entry of a narrow window), cases in `test-internals` for the end that moves with the start and one in `test-utils` for the
 map. What needs a display is skipped without one.
