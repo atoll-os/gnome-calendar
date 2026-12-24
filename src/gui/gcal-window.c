@@ -26,6 +26,7 @@
 #include "config.h"
 #include "gcal-date-chooser.h"
 #include "gcal-debug.h"
+#include "gcal-deleted-events.h"
 #include "gcal-drop-overlay.h"
 #include "gcal-event-editor-dialog.h"
 #include "gcal-event-widget.h"
@@ -104,6 +105,7 @@ struct _GcalWindow
   AdwViewStackPage       *agenda_page;
   GtkWidget              *header_bar;
   AdwToastOverlay        *overlay;
+  AdwToastOverlay        *views_overlay;
   AdwViewStack           *views_stack;
   GtkWidget              *week_view;
   GtkWidget              *month_view;
@@ -142,7 +144,7 @@ struct _GcalWindow
 
   NewEventData       *event_creation_data;
 
-  AdwToast           *delete_event_toast;
+  GcalDeletedEvents  *deleted_events;
 
   gint                open_edit_dialog_timeout_id;
 
@@ -731,40 +733,6 @@ on_window_today_activated_cb (GSimpleAction *action,
 }
 
 static void
-on_window_undo_delete_event_cb (GSimpleAction *action,
-                                GVariant      *param,
-                                gpointer       user_data)
-{
-  g_autoptr (GList) widgets = NULL;
-  GcalRecurrenceModType modifier;
-  GcalWindow *self;
-  GcalEvent *event;
-
-  GCAL_ENTRY;
-
-  self = GCAL_WINDOW (user_data);
-
-  if (!self->delete_event_toast)
-    GCAL_RETURN ();
-
-  event = g_object_get_data (G_OBJECT (self->delete_event_toast), "event");
-  modifier = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (self->delete_event_toast), "modifier"));
-
-  g_assert (event != NULL);
-
-  /* Show the hidden to-be-deleted events */
-  widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (self->views[self->active_view]),
-                                            modifier,
-                                            gcal_event_get_uid (event));
-
-  g_list_foreach (widgets, (GFunc) show_widget, NULL);
-
-  g_clear_object (&self->delete_event_toast);
-
-  GCAL_EXIT;
-}
-
-static void
 on_breakpoint_changed (GObject *object,
                        GParamSpec *pspec,
                        GcalWindow *window)
@@ -1030,30 +998,39 @@ event_activated (GcalView        *view,
 }
 
 static void
-on_toast_dismissed_cb (AdwToast   *toast,
-                       GcalWindow *self)
+on_deleted_events_remove_cb (GcalDeletedEvents     *deleted_events,
+                             GcalEvent             *event,
+                             GcalRecurrenceModType  modifier,
+                             GcalWindow            *self)
 {
   GcalContext *context = gcal_application_get_context (GCAL_DEFAULT_APPLICATION);
-  GcalRecurrenceModType modifier;
-  GcalManager *manager;
-  GcalEvent *event;
 
-  GCAL_ENTRY;
+  gcal_manager_remove_event (gcal_context_get_manager (context), event, modifier);
+}
 
-  /* If we undid the removal, the stored toast is gone at this point */
-  if (!self->delete_event_toast)
-    GCAL_RETURN();
+static void
+for_each_event_widget (GcalWindow            *self,
+                       GcalEvent             *event,
+                       GcalRecurrenceModType  modifier,
+                       GFunc                  func)
+{
+  GtkWidget *views[] = { self->week_view, self->month_view, self->agenda_view, self->date_chooser };
 
-  manager = gcal_context_get_manager (context);
-  event = g_object_get_data (G_OBJECT (toast), "event");
-  modifier = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (toast), "modifier"));
+  for (guint i = 0; i < G_N_ELEMENTS (views); i++)
+    {
+      g_autoptr (GList) widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (views[i]), modifier, gcal_event_get_uid (event));
 
-  g_assert (event != NULL);
+      g_list_foreach (widgets, func, NULL);
+    }
+}
 
-  gcal_manager_remove_event (manager, event, modifier);
-  g_clear_object (&self->delete_event_toast);
-
-  GCAL_EXIT;
+static void
+on_deleted_events_restore_cb (GcalDeletedEvents     *deleted_events,
+                              GcalEvent             *event,
+                              GcalRecurrenceModType  modifier,
+                              GcalWindow            *self)
+{
+  for_each_event_widget (self, event, modifier, (GFunc) show_widget);
 }
 
 static void
@@ -1062,40 +1039,10 @@ on_event_editor_dialog_remove_event_cb (GcalEventEditorDialog *edit_dialog,
                                         GcalRecurrenceModType  modifier,
                                         GcalWindow            *self)
 {
-  g_autoptr (AdwToast) toast = NULL;
-  g_autoptr (GList) widgets = NULL;
-  g_autoptr (GList) agenda_view_widgets = NULL;
-  g_autoptr (GList) date_chooser_widgets = NULL;
-  GcalView *view;
-  gboolean has_deleted_event;
-
   GCAL_ENTRY;
 
-  has_deleted_event = self->delete_event_toast != NULL;
-  if (self->delete_event_toast)
-    adw_toast_dismiss (self->delete_event_toast);
-  self->delete_event_toast = NULL;
-
-  toast = adw_toast_new (has_deleted_event ? _("Another event deleted") : _("Event deleted"));
-  adw_toast_set_timeout (toast, 5);
-  adw_toast_set_button_label (toast, _("_Undo"));
-  adw_toast_set_action_name (toast, "win.undo-delete-event");
-  g_object_set_data_full (G_OBJECT (toast), "event", g_object_ref (event), g_object_unref);
-  g_object_set_data (G_OBJECT (toast), "modifier", GINT_TO_POINTER (modifier));
-  g_signal_connect (toast, "dismissed", G_CALLBACK (on_toast_dismissed_cb), self);
-
-  adw_toast_overlay_add_toast (self->overlay, g_object_ref (toast));
-  self->delete_event_toast = g_steal_pointer (&toast);
-
-  /* hide widget of the event */
-  view = GCAL_VIEW (self->views[self->active_view]);
-  widgets = gcal_view_get_children_by_uuid (view, modifier, gcal_event_get_uid (event));
-  agenda_view_widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (self->agenda_view), modifier, gcal_event_get_uid (event));
-  date_chooser_widgets = gcal_view_get_children_by_uuid (GCAL_VIEW (self->date_chooser), modifier, gcal_event_get_uid (event));
-
-  g_list_foreach (widgets, (GFunc) hide_widget, NULL);
-  g_list_foreach (agenda_view_widgets, (GFunc) hide_widget, NULL);
-  g_list_foreach (date_chooser_widgets, (GFunc) hide_widget, NULL);
+  gcal_deleted_events_add (self->deleted_events, event, modifier);
+  for_each_event_widget (self, event, modifier, (GFunc) hide_widget);
 
   GCAL_EXIT;
 }
@@ -1294,8 +1241,8 @@ gcal_window_dispose (GObject *object)
 
   g_clear_weak_pointer (&self->last_focused_widget);
 
-  if (self->delete_event_toast)
-    adw_toast_dismiss (self->delete_event_toast);
+  /* What waits for its toast is deleted now */
+  g_clear_object (&self->deleted_events);
 
   G_OBJECT_CLASS (gcal_window_parent_class)->dispose (object);
 }
@@ -1509,6 +1456,7 @@ gcal_window_class_init (GcalWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, month_view);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, quick_add_popover);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, overlay);
+  gtk_widget_class_bind_template_child (widget_class, GcalWindow, views_overlay);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, split_view);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, sync_indicator);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, search_button);
@@ -1560,7 +1508,6 @@ gcal_window_init (GcalWindow *self)
     {"previous-date", on_window_previous_date_activated_cb },
     {"show-calendars", on_show_calendars_action_activated },
     {"today", on_window_today_activated_cb },
-    {"undo-delete-event", on_window_undo_delete_event_cb },
   };
 
   /* Setup actions */
@@ -1579,6 +1526,10 @@ gcal_window_init (GcalWindow *self)
 
   self->active_date = g_date_time_new_from_unix_local (0);
   self->rtl = gtk_widget_get_direction (GTK_WIDGET (self)) == GTK_TEXT_DIR_RTL;
+
+  self->deleted_events = gcal_deleted_events_new (self->views_overlay);
+  g_signal_connect_object (self->deleted_events, "remove", G_CALLBACK (on_deleted_events_remove_cb), self, 0);
+  g_signal_connect_object (self->deleted_events, "restore", G_CALLBACK (on_deleted_events_restore_cb), self, 0);
 
   /* devel styling */
   if (g_strcmp0 (PROFILE, "Devel") == 0)

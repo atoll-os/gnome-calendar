@@ -210,56 +210,58 @@ template $GcalWindow: Adw.ApplicationWindow {
             }
           }
 
-          content: Adw.ViewStack views_stack {
-            hexpand: true;
-            vexpand: true;
-            notify::visible-child => $view_changed(template) not-swapped;
+          content: Adw.ToastOverlay views_overlay {
+            child: Adw.ViewStack views_stack {
+              hexpand: true;
+              vexpand: true;
+              notify::visible-child => $view_changed(template) not-swapped;
 
-            styles [
-              "view",
-            ]
+              styles [
+                "view",
+              ]
 
-            Adw.ViewStackPage month_page {
-              name: "month";
-              title: _("_Month");
-              use-underline: true;
-              icon-name: "calendar-month-symbolic";
+              Adw.ViewStackPage month_page {
+                name: "month";
+                title: _("_Month");
+                use-underline: true;
+                icon-name: "calendar-month-symbolic";
 
-              child: $GcalMonthView month_view {
-                active-date: bind template.active-date no-sync-create bidirectional;
-                create-event => $show_new_event_widget(template) not-swapped;
-                create-event-detailed => $create_event_detailed_cb(template) not-swapped;
-                event-activated => $event_activated(template) not-swapped;
-              };
-            }
+                child: $GcalMonthView month_view {
+                  active-date: bind template.active-date no-sync-create bidirectional;
+                  create-event => $show_new_event_widget(template) not-swapped;
+                  create-event-detailed => $create_event_detailed_cb(template) not-swapped;
+                  event-activated => $event_activated(template) not-swapped;
+                };
+              }
 
-            Adw.ViewStackPage week_page {
-              name: "week";
-              title: _("_Week");
-              use-underline: true;
-              icon-name: "calendar-week-symbolic";
+              Adw.ViewStackPage week_page {
+                name: "week";
+                title: _("_Week");
+                use-underline: true;
+                icon-name: "calendar-week-symbolic";
 
-              child: $GcalWeekView week_view {
-                active-date: bind template.active-date no-sync-create bidirectional;
-                create-event => $show_new_event_widget(template) not-swapped;
-                event-activated => $event_activated(template) not-swapped;
-              };
-            }
+                child: $GcalWeekView week_view {
+                  active-date: bind template.active-date no-sync-create bidirectional;
+                  create-event => $show_new_event_widget(template) not-swapped;
+                  event-activated => $event_activated(template) not-swapped;
+                };
+              }
 
-            Adw.ViewStackPage agenda_page {
-              name: "agenda";
-              title: _("_Agenda");
-              use-underline: true;
-              icon-name: "calendar-agenda-symbolic";
-              visible: false;
+              Adw.ViewStackPage agenda_page {
+                name: "agenda";
+                title: _("_Agenda");
+                use-underline: true;
+                icon-name: "calendar-agenda-symbolic";
+                visible: false;
 
-              child: $GcalAgendaView agenda_view {
-                vexpand: true;
-                active-date: bind template.active-date no-sync-create bidirectional;
-                create-event => $show_new_event_widget(template) not-swapped;
-                event-activated => $event_activated(template) not-swapped;
-              };
-            }
+                child: $GcalAgendaView agenda_view {
+                  vexpand: true;
+                  active-date: bind template.active-date no-sync-create bidirectional;
+                  create-event => $show_new_event_widget(template) not-swapped;
+                  event-activated => $event_activated(template) not-swapped;
+                };
+              }
+            };
           };
 
           [bottom]

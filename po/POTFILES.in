@@ -62,6 +62,7 @@ src/gui/gcal-search-button.c
 src/gui/gcal-sync-indicator.blp
 src/gui/gcal-weather-settings.blp
 src/gui/gcal-window.blp
+src/gui/gcal-deleted-events.c
 src/gui/gcal-window.c
 src/gui/importer/gcal-import-dialog.blp
 src/gui/importer/gcal-import-dialog.c
