@@ -23,7 +23,9 @@ Every commit is written so that it could go upstream; offering one there is done
 | window: Open events by their id when narrow | Atoll | carried |
 | window: Put the actions in reach of a thumb | Atoll | carried |
 | event-editor: Fit the dialog in a narrow window | Atoll | carried |
-| event-editor: Choose dates and times in sheets | Atoll | the time sheet goes when atoll-os/priel#22 is there |
+| event-editor: Choose dates and times in sheets | Atoll | carried; its time sheet is only built without Priel |
+| event-editor: Move the end along with the start | Atoll | carried; for wide windows too |
+| event-editor: Set times with Priel's time picker | Atoll | carried; the widget is from [Priel](https://github.com/atoll-os/priel) |
 | Update German translation | Atoll | carried |
 | docs: Describe Atoll's changes | Atoll | stays here |
 
@@ -49,9 +51,16 @@ in the commit. It also does right what that one does not yet: dates in the order
 repetitions other than monthly, the last day of an event of several days, a time zone at the end that is not the one at
 the start, and places with spaces in the address of the map.
 
+## Priel
+
+The time picker is `PrielTimePicker`, from version 0.0.6 on. The feature `priel` of meson is `auto`: without the library
+the sheet has keys for the hours and minutes instead. A package passes `-Dpriel=enabled`, so that a missing library stops
+the build. The two sheets are `gcal-time-sheet-priel.c` and `gcal-time-sheet.c`; one of them is built.
+
 ## Tests
 
 `meson test` covers the new code: `test-compact-month` (the steps of a swipe, the dots, what a screen reader says, the
-keyboard focus while a page slides), `test-event-details` (the texts on the page of an event, and that a label takes the
-notes as online calendars write them), `test-time-sheet` and a case in `test-utils` for the map. What needs a display is
-skipped without one.
+keyboard focus while a page slides), `test-event-details` (the texts on the page of an event, and that a label takes
+the notes as online calendars write them), `test-time-sheet` (typing into the picker, 12 and 24 hours, Enter; or the
+keys, without Priel), cases in `test-internals` for the end that moves with the start and one in `test-utils` for the
+map. What needs a display is skipped without one.

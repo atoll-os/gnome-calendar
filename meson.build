@@ -171,6 +171,10 @@ gtk_dep = dependency('gtk4', version: '>= 4.21.2')
 gio_dep = dependency('gio-2.0', version: '>= 2.58.0')
 gweather_dep = dependency('gweather4')
 geoclue_dep = dependency('libgeoclue-2.0', version: '>=2.4')
+
+# the first version whose time picker stays visible above an on-screen keyboard
+priel_dep = dependency('priel-0', version: '>= 0.0.6', required: get_option('priel'))
+config_h.set('HAVE_PRIEL', priel_dep.found(), description: 'Define to 1 if the Priel widgets are available')
 m_dep = cc.find_library('m')
 
 gnome = import('gnome')

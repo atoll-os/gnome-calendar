@@ -17,6 +17,10 @@ gcal_deps = [
   m_dep,
 ]
 
+if priel_dep.found()
+  gcal_deps += priel_dep
+endif
+
 built_sources = gnome.mkenums_simple('gcal-enum-types', sources: enum_headers)
 
 built_sources += gnome.gdbus_codegen(
