@@ -194,6 +194,7 @@ template $GcalWindow: Adw.ApplicationWindow {
             title-widget: $GcalCalendarNavigationButton navigation_button_title {
               active-date: bind template.active-date no-sync-create bidirectional;
               active: bind split_view.show-sidebar inverted;
+              narrow: bind template.narrow;
             };
 
             [end]
