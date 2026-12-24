@@ -1,4 +1,4 @@
-/* test-deleted-events.c
+/* test-deleted-items.c
  *
  * Copyright 2026 The Atoll authors
  *
@@ -18,19 +18,19 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "gcal-deleted-events.h"
+#include "gcal-deleted-items.h"
 #include "gcal-stub-calendar.h"
 #include "gcal-utils.h"
 
 typedef struct
 {
   GtkWidget         *window;
-  GcalDeletedEvents *deleted;
+  GcalDeletedItems  *deleted;
   GString           *log;
 } Fixture;
 
 static void
-on_remove_cb (GcalDeletedEvents     *deleted,
+on_remove_cb (GcalDeletedItems      *deleted,
               GcalEvent             *event,
               GcalRecurrenceModType  modifier,
               GString               *log)
@@ -39,7 +39,7 @@ on_remove_cb (GcalDeletedEvents     *deleted,
 }
 
 static void
-on_restore_cb (GcalDeletedEvents     *deleted,
+on_restore_cb (GcalDeletedItems      *deleted,
                GcalEvent             *event,
                GcalRecurrenceModType  modifier,
                GString               *log)
@@ -64,7 +64,7 @@ add (Fixture     *fixture,
   event = gcal_event_new (calendar, component, &error);
   g_assert_no_error (error);
 
-  gcal_deleted_events_add (fixture->deleted, event, GCAL_RECURRENCE_MOD_THIS_ONLY);
+  gcal_deleted_items_add (fixture->deleted, G_OBJECT (event), GCAL_RECURRENCE_MOD_THIS_ONLY, name);
 }
 
 static void
@@ -79,17 +79,19 @@ wait_ms (guint ms)
     }
 }
 
-/* The button that can be seen */
+/* A button that can be seen, by its label or icon */
 static GtkWidget*
-find_undo (GtkWidget *widget)
+find_button (GtkWidget   *widget,
+             const gchar *name)
 {
   if (GTK_IS_BUTTON (widget) && gtk_widget_get_mapped (widget) &&
-      g_strcmp0 (gtk_button_get_label (GTK_BUTTON (widget)), "_Undo") == 0)
+      (g_strcmp0 (gtk_button_get_label (GTK_BUTTON (widget)), name) == 0 ||
+       g_strcmp0 (gtk_button_get_icon_name (GTK_BUTTON (widget)), name) == 0))
     return widget;
 
   for (GtkWidget *child = gtk_widget_get_first_child (widget); child; child = gtk_widget_get_next_sibling (child))
     {
-      GtkWidget *found = find_undo (child);
+      GtkWidget *found = find_button (child, name);
 
       if (found)
         return found;
@@ -116,7 +118,7 @@ set_up (Fixture       *fixture,
   gtk_window_present (GTK_WINDOW (fixture->window));
 
   fixture->log = g_string_new (NULL);
-  fixture->deleted = gcal_deleted_events_new (ADW_TOAST_OVERLAY (overlay));
+  fixture->deleted = gcal_deleted_items_new (ADW_TOAST_OVERLAY (overlay), 5);
   g_signal_connect (fixture->deleted, "remove", G_CALLBACK (on_remove_cb), fixture->log);
   g_signal_connect (fixture->deleted, "restore", G_CALLBACK (on_restore_cb), fixture->log);
 
@@ -146,7 +148,7 @@ tear_down (Fixture       *fixture,
 
 /* Deleting one more must not make the one before it final */
 static void
-deleted_events_undo_all (Fixture       *fixture,
+deleted_items_undo_all (Fixture       *fixture,
                          gconstpointer  data)
 {
   GtkWidget *undo;
@@ -160,7 +162,7 @@ deleted_events_undo_all (Fixture       *fixture,
 
   /* Longer than the first toast alone would have been there */
   g_assert_cmpstr (fixture->log->str, ==, "");
-  undo = find_undo (fixture->window);
+  undo = find_button (fixture->window, "_Undo");
   g_assert_nonnull (undo);
 
   g_signal_emit_by_name (undo, "clicked");
@@ -168,13 +170,13 @@ deleted_events_undo_all (Fixture       *fixture,
 
   wait_ms (1500);
   g_assert_cmpstr (fixture->log->str, ==, "+a+b");
-  g_assert_null (find_undo (fixture->window));
+  g_assert_null (find_button (fixture->window, "_Undo"));
 }
 
 /*********************************************************************************************************************/
 
 static void
-deleted_events_remove (Fixture       *fixture,
+deleted_items_remove (Fixture       *fixture,
                        gconstpointer  data)
 {
   gint64 end;
@@ -187,7 +189,7 @@ deleted_events_remove (Fixture       *fixture,
   /* As long as there is a button, nothing is final */
   end = g_get_monotonic_time () + 15 * G_USEC_PER_SEC;
   wait_ms (300);
-  while (find_undo (fixture->window) && g_get_monotonic_time () < end)
+  while (find_button (fixture->window, "_Undo") && g_get_monotonic_time () < end)
     {
       g_assert_cmpstr (fixture->log->str, ==, "");
       wait_ms (20);
@@ -197,15 +199,42 @@ deleted_events_remove (Fixture       *fixture,
 
   /* The next one is not mixed with them */
   add (fixture, "c");
-  gcal_deleted_events_undo (fixture->deleted);
+  gcal_deleted_items_undo (fixture->deleted);
   g_assert_cmpstr (fixture->log->str, ==, "-a-b+c");
+}
+
+/*********************************************************************************************************************/
+
+/* The toast is going away, but what waits for it is not final yet */
+static void
+deleted_items_add_late (Fixture       *fixture,
+                        gconstpointer  data)
+{
+  GtkWidget *close;
+
+  SKIP_WITHOUT_DISPLAY (fixture);
+
+  add (fixture, "a");
+  wait_ms (500);
+  close = find_button (fixture->window, "window-close-symbolic");
+  g_assert_nonnull (close);
+  g_signal_emit_by_name (close, "clicked");
+  wait_ms (100);
+
+  add (fixture, "b");
+  wait_ms (1500);
+  g_assert_cmpstr (fixture->log->str, ==, "");
+  g_assert_nonnull (find_button (fixture->window, "_Undo"));
+
+  gcal_deleted_items_undo (fixture->deleted);
+  g_assert_cmpstr (fixture->log->str, ==, "+a+b");
 }
 
 /*********************************************************************************************************************/
 
 /* The window closes */
 static void
-deleted_events_close (Fixture       *fixture,
+deleted_items_close (Fixture       *fixture,
                       gconstpointer  data)
 {
   SKIP_WITHOUT_DISPLAY (fixture);
@@ -230,9 +259,10 @@ main (gint   argc,
   if (gtk_init_check ())
     adw_init ();
 
-  g_test_add ("/deleted-events/undo-all", Fixture, NULL, set_up, deleted_events_undo_all, tear_down);
-  g_test_add ("/deleted-events/remove", Fixture, NULL, set_up, deleted_events_remove, tear_down);
-  g_test_add ("/deleted-events/close", Fixture, NULL, set_up, deleted_events_close, tear_down);
+  g_test_add ("/deleted-items/undo-all", Fixture, NULL, set_up, deleted_items_undo_all, tear_down);
+  g_test_add ("/deleted-items/remove", Fixture, NULL, set_up, deleted_items_remove, tear_down);
+  g_test_add ("/deleted-items/add-late", Fixture, NULL, set_up, deleted_items_add_late, tear_down);
+  g_test_add ("/deleted-items/close", Fixture, NULL, set_up, deleted_items_close, tear_down);
 
   return g_test_run ();
 }

@@ -27,6 +27,7 @@
 #include "gcal-calendar-management-page.h"
 #include "gcal-calendars-page.h"
 #include "gcal-debug.h"
+#include "gcal-deleted-items.h"
 #include "gcal-utils.h"
 
 struct _GcalCalendarsPage
@@ -34,9 +35,8 @@ struct _GcalCalendarsPage
   AdwNavigationPage   parent;
 
   GtkListBox         *listbox;
-  AdwToastOverlay    *toast_overlay;
 
-  AdwToast           *toast;
+  GcalDeletedItems   *deleted_items;
 };
 
 static void          gcal_calendar_management_page_iface_init    (GcalCalendarManagementPageInterface *iface);
@@ -185,29 +185,6 @@ delete_calendar (GcalCalendarsPage *self,
     }
 }
 
-static void
-clear_toast_and_delete_calendar (GcalCalendarsPage *self,
-                                 AdwToast          *toast)
-{
-  GcalCalendar *calendar;
-
-  GCAL_ENTRY;
-
-  calendar = g_object_get_data (G_OBJECT (toast), "calendar");
-
-  if (!calendar)
-    {
-      g_assert (self->toast == NULL);
-      GCAL_RETURN ();
-    }
-
-  delete_calendar (self, calendar);
-
-  g_clear_object (&self->toast);
-
-  GCAL_EXIT;
-}
-
 
 /*
  * Callbacks
@@ -290,31 +267,22 @@ on_manager_calendar_removed_cb (GcalManager       *manager,
 }
 
 static void
-on_toast_button_clicked_cb (AdwToast          *toast,
+on_deleted_items_remove_cb (GcalDeletedItems  *deleted_items,
+                            GcalCalendar      *calendar,
+                            gint               detail,
                             GcalCalendarsPage *self)
 {
-  GcalCalendar *calendar;
-
-  GCAL_ENTRY;
-
-  calendar = g_object_get_data (G_OBJECT (toast), "calendar");
-  g_assert (calendar != NULL);
-
-  gcal_calendar_set_visible (calendar, TRUE);
-  add_calendar (self, calendar);
-
-  g_object_set_data (G_OBJECT (toast), "calendar", NULL);
-
-  g_clear_object (&self->toast);
-
-  GCAL_EXIT;
+  delete_calendar (self, calendar);
 }
 
 static void
-on_toast_dismissed_cb (AdwToast          *toast,
-                       GcalCalendarsPage *self)
+on_deleted_items_restore_cb (GcalDeletedItems  *deleted_items,
+                             GcalCalendar      *calendar,
+                             gint               detail,
+                             GcalCalendarsPage *self)
 {
-  clear_toast_and_delete_calendar (self, toast);
+  gcal_calendar_set_visible (calendar, TRUE);
+  add_calendar (self, calendar);
 }
 
 
@@ -326,8 +294,7 @@ static void
 gcal_calendars_page_activate (GcalCalendarManagementPage *page,
                               GcalCalendar               *calendar)
 {
-  g_autofree gchar *new_string = NULL;
-  g_autoptr (AdwToast) toast = NULL;
+  g_autofree gchar *title = NULL;
   GcalCalendarsPage *self;
 
   GCAL_ENTRY;
@@ -337,27 +304,13 @@ gcal_calendars_page_activate (GcalCalendarManagementPage *page,
 
   self = GCAL_CALENDARS_PAGE (page);
 
-  /* Remove the previously deleted calendar, if any */
-  g_clear_pointer (&self->toast, adw_toast_dismiss);
-
   /* Remove the listbox entry (if any) */
   remove_calendar (self, calendar);
 
-  /* Create the new toast */
-
   /* TRANSLATORS: %s is a calendar name. */
-  new_string = g_markup_printf_escaped (_("Calendar “%s” removed"),
-                                        gcal_calendar_get_name (calendar));
-
-  toast = adw_toast_new (new_string);
-  adw_toast_set_timeout (toast, 7);
-  adw_toast_set_button_label (toast, _("_Undo"));
-  g_object_set_data_full (G_OBJECT (toast), "calendar", g_object_ref (calendar), g_object_unref);
-  g_signal_connect (toast, "dismissed", G_CALLBACK (on_toast_dismissed_cb), self);
-  g_signal_connect (toast, "button-clicked", G_CALLBACK (on_toast_button_clicked_cb), self);
-  adw_toast_overlay_add_toast (self->toast_overlay, g_object_ref (toast));
-
-  self->toast = g_steal_pointer (&toast);
+  title = g_markup_printf_escaped (_("Calendar “%s” removed"),
+                                   gcal_calendar_get_name (calendar));
+  gcal_deleted_items_add (self->deleted_items, G_OBJECT (calendar), 0, title);
 
   gcal_calendar_set_visible (calendar, FALSE);
 
@@ -372,22 +325,6 @@ gcal_calendar_management_page_iface_init (GcalCalendarManagementPageInterface *i
 
 
 /*
- * GtkWidget overrides
- */
-
-static void
-gcal_calendars_page_unmap (GtkWidget *widget)
-{
-  GcalCalendarsPage *self = GCAL_CALENDARS_PAGE (widget);
-
-  if (self->toast)
-    clear_toast_and_delete_calendar (self, self->toast);
-
-  GTK_WIDGET_CLASS (gcal_calendars_page_parent_class)->unmap (widget);
-}
-
-
-/*
  * GObject overrides
  */
 
@@ -396,7 +333,7 @@ gcal_calendars_page_finalize (GObject *object)
 {
   GcalCalendarsPage *self = (GcalCalendarsPage *)object;
 
-  g_clear_object (&self->toast);
+  g_clear_object (&self->deleted_items);
 
   G_OBJECT_CLASS (gcal_calendars_page_parent_class)->finalize (object);
 }
@@ -409,12 +346,9 @@ gcal_calendars_page_class_init (GcalCalendarsPageClass *klass)
 
   object_class->finalize = gcal_calendars_page_finalize;
 
-  widget_class->unmap = gcal_calendars_page_unmap;
-
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/calendar/ui/gui/calendar-management/gcal-calendars-page.ui");
 
   gtk_widget_class_bind_template_child (widget_class, GcalCalendarsPage, listbox);
-  gtk_widget_class_bind_template_child (widget_class, GcalCalendarsPage, toast_overlay);
 
   gtk_widget_class_bind_template_callback (widget_class, on_listbox_row_activated_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_new_calendar_row_activated_cb);
@@ -441,4 +375,24 @@ gcal_calendars_page_init (GcalCalendarsPage *self)
   calendars = gcal_manager_get_calendars (manager);
   for (l = calendars; l; l = l->next)
       add_calendar (self, l->data);
+}
+
+/**
+ * gcal_calendars_page_set_deleted_items:
+ * @self: a #GcalCalendarsPage
+ * @deleted_items: where removed calendars wait
+ *
+ * It is not the page's own: a calendar is removed on another page, and the toast has to show
+ * there too.
+ */
+void
+gcal_calendars_page_set_deleted_items (GcalCalendarsPage *self,
+                                       GcalDeletedItems  *deleted_items)
+{
+  g_return_if_fail (GCAL_IS_CALENDARS_PAGE (self));
+  g_return_if_fail (!self->deleted_items);
+
+  self->deleted_items = g_object_ref (deleted_items);
+  g_signal_connect_object (deleted_items, "remove", G_CALLBACK (on_deleted_items_remove_cb), self, 0);
+  g_signal_connect_object (deleted_items, "restore", G_CALLBACK (on_deleted_items_restore_cb), self, 0);
 }

@@ -31,6 +31,7 @@ struct _GcalCalendarNavigationButton
 
   GDateTime *active_date;
   gboolean active;
+  gboolean narrow;
 
   GtkMenuButton *button;
   GtkStack *stack;
@@ -43,10 +44,42 @@ enum
   PROP_0,
   PROP_ACTIVE_DATE,
   PROP_ACTIVE,
+  PROP_NARROW,
   N_PROPS
 };
 
 static GParamSpec *properties[N_PROPS];
+
+/*
+ * Auxiliary methods
+ */
+
+static void
+update_label (GcalCalendarNavigationButton *self)
+{
+  g_autofree gchar *full = NULL;
+  g_autofree gchar *label = NULL;
+
+  if (!self->active_date)
+    return;
+
+  /*
+   * Translators: %OB is the month name and %Y is the year.
+   * More formats can be found on the doc:
+   * https://docs.gtk.org/glib/method.DateTime.format.html
+   */
+  full = g_date_time_format (self->active_date, _ ("%OB %Y"));
+
+  /* Between the buttons of a narrow window there is no room for large text */
+  if (self->narrow && adw_length_unit_to_px (ADW_LENGTH_UNIT_SP, 1.0, gtk_widget_get_settings (GTK_WIDGET (self))) > 1.3)
+    {
+      /* Translators: the short form of "%OB %Y": %Ob is the short month name and %Y is the year */
+      label = g_date_time_format (self->active_date, _ ("%Ob %Y"));
+    }
+
+  gtk_menu_button_set_label (self->button, label ? label : full);
+  gtk_accessible_update_property (GTK_ACCESSIBLE (self->button), GTK_ACCESSIBLE_PROPERTY_LABEL, full, -1);
+}
 
 /*
  * GObject overrides
@@ -80,6 +113,10 @@ gcal_calendar_navigation_button_get_property (GObject *object,
       g_value_set_boolean (value, self->active);
       break;
 
+    case PROP_NARROW:
+      g_value_set_boolean (value, self->narrow);
+      break;
+
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
     }
@@ -98,17 +135,17 @@ gcal_calendar_navigation_button_set_property (GObject *object,
     case PROP_ACTIVE_DATE:
       gcal_clear_date_time (&self->active_date);
       self->active_date = g_date_time_ref (g_value_get_boxed (value));
-      /*
-       * Translators: %OB is the month name and %Y is the year.
-       * More formats can be found on the doc:
-       * https://docs.gtk.org/glib/method.DateTime.format.html
-       */
-      gtk_menu_button_set_label (self->button, g_date_time_format (self->active_date, _ ("%OB %Y")));
+      update_label (self);
       break;
 
     case PROP_ACTIVE:
       self->active = g_value_get_boolean (value);
       gtk_stack_set_visible_child_name (self->stack, self->active ? "active" : "inactive");
+      break;
+
+    case PROP_NARROW:
+      self->narrow = g_value_get_boolean (value);
+      update_label (self);
       break;
 
     default:
@@ -138,6 +175,12 @@ gcal_calendar_navigation_button_class_init (GcalCalendarNavigationButtonClass *k
                                                   TRUE,
                                                   G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+  properties[PROP_NARROW] = g_param_spec_boolean ("narrow",
+                                                  NULL,
+                                                  "Whether there is little room, so that large text needs a short date",
+                                                  FALSE,
+                                                  G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
   g_object_class_install_properties (object_class, N_PROPS, properties);
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/calendar/ui/gui/gcal-calendar-navigation-button.ui");
@@ -150,4 +193,7 @@ static void
 gcal_calendar_navigation_button_init (GcalCalendarNavigationButton *self)
 {
   gtk_widget_init_template (GTK_WIDGET (self));
+
+  g_signal_connect_object (gtk_widget_get_settings (GTK_WIDGET (self)), "notify::gtk-xft-dpi",
+                           G_CALLBACK (update_label), self, G_CONNECT_SWAPPED);
 }

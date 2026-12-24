@@ -28,6 +28,8 @@ Every commit is written so that it could go upstream; offering one there is done
 | event-editor: Set times with Priel's time picker | Atoll | carried; the widget is from [Priel](https://github.com/atoll-os/priel) |
 | event-editor: Leave Enter to Priel's time picker | Atoll | carried; can be squashed into the one above it |
 | window: One undo for events deleted in a row | Atoll | carried; for wide windows too |
+| calendar-management: One undo for calendars removed in a row | Atoll | carried; for wide windows too |
+| window: Short month for large text when narrow | Atoll | carried |
 | window: Search in a row of its own when narrow | Atoll | carried |
 | window: Main menu as a sheet when narrow | Atoll | carried; needs Priel |
 | window: Header buttons that look as usual | Atoll | goes when [Priel](https://github.com/atoll-os/priel/issues/50) has them |
@@ -69,6 +71,6 @@ the build. The main menu of a narrow window is `PrielMenuSheet`; without the lib
 `meson test` covers the new code: `test-compact-month` (the steps of a swipe, the dots, what a screen reader says, the
 keyboard focus while a page slides), `test-event-details` (the texts on the page of an event, and that a label takes
 the notes as online calendars write them), `test-time-sheet` (typing into the picker, 12 and 24 hours, Enter; or the
-keys, without Priel), `test-deleted-events` (Undo brings back all, nothing is final while its button shows, a window that
+keys, without Priel), `test-deleted-items` (Undo brings back all, nothing is final while its button shows, a window that
 closes), `test-search-row` (the entry of a narrow window), cases in `test-internals` for the end that moves with the start and one in `test-utils` for the
 map. What needs a display is skipped without one.

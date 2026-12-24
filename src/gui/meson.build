@@ -58,6 +58,6 @@ sources += files(
   'gcal-sync-indicator.c',
   'gcal-tests.c',
   'gcal-weather-settings.c',
-  'gcal-deleted-events.c',
+  'gcal-deleted-items.c',
   'gcal-window.c',
 )

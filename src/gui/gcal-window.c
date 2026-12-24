@@ -26,7 +26,7 @@
 #include "config.h"
 #include "gcal-date-chooser.h"
 #include "gcal-debug.h"
-#include "gcal-deleted-events.h"
+#include "gcal-deleted-items.h"
 #include "gcal-drop-overlay.h"
 #include "gcal-event-editor-dialog.h"
 #include "gcal-event-widget.h"
@@ -150,7 +150,7 @@ struct _GcalWindow
 
   NewEventData       *event_creation_data;
 
-  GcalDeletedEvents  *deleted_events;
+  GcalDeletedItems  *deleted_items;
 
   gint                open_edit_dialog_timeout_id;
 
@@ -1085,10 +1085,10 @@ event_activated (GcalView        *view,
 }
 
 static void
-on_deleted_events_remove_cb (GcalDeletedEvents     *deleted_events,
-                             GcalEvent             *event,
-                             GcalRecurrenceModType  modifier,
-                             GcalWindow            *self)
+on_deleted_items_remove_cb (GcalDeletedItems      *deleted_items,
+                            GcalEvent             *event,
+                            GcalRecurrenceModType  modifier,
+                            GcalWindow            *self)
 {
   GcalContext *context = gcal_application_get_context (GCAL_DEFAULT_APPLICATION);
 
@@ -1112,10 +1112,10 @@ for_each_event_widget (GcalWindow            *self,
 }
 
 static void
-on_deleted_events_restore_cb (GcalDeletedEvents     *deleted_events,
-                              GcalEvent             *event,
-                              GcalRecurrenceModType  modifier,
-                              GcalWindow            *self)
+on_deleted_items_restore_cb (GcalDeletedItems      *deleted_items,
+                             GcalEvent             *event,
+                             GcalRecurrenceModType  modifier,
+                             GcalWindow            *self)
 {
   for_each_event_widget (self, event, modifier, (GFunc) show_widget);
 }
@@ -1128,7 +1128,7 @@ on_event_editor_dialog_remove_event_cb (GcalEventEditorDialog *edit_dialog,
 {
   GCAL_ENTRY;
 
-  gcal_deleted_events_add (self->deleted_events, event, modifier);
+  gcal_deleted_items_add (self->deleted_items, G_OBJECT (event), modifier, _("Event deleted"));
   for_each_event_widget (self, event, modifier, (GFunc) hide_widget);
 
   GCAL_EXIT;
@@ -1335,7 +1335,7 @@ gcal_window_dispose (GObject *object)
 #endif
 
   /* What waits for its toast is deleted now */
-  g_clear_object (&self->deleted_events);
+  g_clear_object (&self->deleted_items);
 
   G_OBJECT_CLASS (gcal_window_parent_class)->dispose (object);
 }
@@ -1625,9 +1625,9 @@ gcal_window_init (GcalWindow *self)
   self->active_date = g_date_time_new_from_unix_local (0);
   self->rtl = gtk_widget_get_direction (GTK_WIDGET (self)) == GTK_TEXT_DIR_RTL;
 
-  self->deleted_events = gcal_deleted_events_new (self->views_overlay);
-  g_signal_connect_object (self->deleted_events, "remove", G_CALLBACK (on_deleted_events_remove_cb), self, 0);
-  g_signal_connect_object (self->deleted_events, "restore", G_CALLBACK (on_deleted_events_restore_cb), self, 0);
+  self->deleted_items = gcal_deleted_items_new (self->views_overlay, 5);
+  g_signal_connect_object (self->deleted_items, "remove", G_CALLBACK (on_deleted_items_remove_cb), self, 0);
+  g_signal_connect_object (self->deleted_items, "restore", G_CALLBACK (on_deleted_items_restore_cb), self, 0);
 
 #ifdef HAVE_PRIEL
   /* The button lets go of it while the window is narrow */

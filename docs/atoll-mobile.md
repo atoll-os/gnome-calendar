@@ -30,11 +30,13 @@ pixel for pixel, light and dark.
 | The main menu is a sheet, with Manage Calendars and without the keyboard shortcuts | - |
 | Search opens a row over the full width, with the keyboard. Leaving it or opening a result closes both | Ctrl+F |
 
-Targets are at least 44 px high; the buttons in the header bar are painted 34 px high, as in other apps. The month, the sheets and the editor fit at 150 % text size, and are mirrored for
+Targets are at least 44 px high; the buttons in the header bar are painted 34 px high, as in other apps. The month, the
+sheets and the editor fit at 150 % text size, where the header bar has the short name of the month, and are mirrored for
 languages that are written from right to left.
 
 For wide windows too: events that are deleted in a row share one message, and Undo brings back all of them. They are
-removed from their calendar when the message is off the screen or the window closes. A new event has "Add" instead of
+removed from their calendar when the message is off the screen or the window closes. Calendars that are removed do the
+same; their message stays while another calendar is opened to remove that one too. A new event has "Add" instead of
 "Save".
 
 For wide windows too: whoever changes the start of an event moves all of it, so the end keeps its distance. Changing
@@ -58,7 +60,6 @@ day after, and the map opens for a place with a space in its name (Calendar ende
 
 ## Known limits
 
-- Calendars that are removed in a row do not share a message yet: removing one makes the one before final.
 - Held sideways, a phone is 780 px wide and gets the layout for wide windows.
 - The dots of a deleted event stay until the message with "Undo" is gone.
 - An event that is asked for by its id is found in the months around the one that shows, as in the wide window.
