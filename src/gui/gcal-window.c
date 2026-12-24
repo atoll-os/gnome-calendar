@@ -45,6 +45,9 @@
 #include "importer/gcal-import-dialog.h"
 
 #include <glib/gi18n.h>
+#ifdef HAVE_PRIEL
+#include <priel.h>
+#endif
 #include <libecal/libecal.h>
 
 /**
@@ -118,6 +121,7 @@ struct _GcalWindow
   /* header_bar widgets */
   GtkWidget          *calendars_list;
   GtkWidget          *menu_button;
+  GtkWidget          *win_menu;
   GtkWidget          *search_row;
   GtkRevealer        *search_revealer;
 
@@ -749,6 +753,72 @@ on_search_row_closed_cb (GcalSearchButton *search_row,
   gtk_revealer_set_reveal_child (self->search_revealer, FALSE);
 }
 
+#ifdef HAVE_PRIEL
+/* There is seldom a keyboard with a narrow window */
+static GMenuModel*
+copy_menu_without_shortcuts (GMenuModel *model)
+{
+  GMenu *copy = g_menu_new ();
+
+  for (gint i = 0; i < g_menu_model_get_n_items (model); i++)
+    {
+      g_autoptr (GMenuModel) section = g_menu_model_get_item_link (model, i, G_MENU_LINK_SECTION);
+      g_autoptr (GMenuItem) item = g_menu_item_new_from_model (model, i);
+      g_autofree gchar *action = NULL;
+
+      g_menu_model_get_item_attribute (model, i, G_MENU_ATTRIBUTE_ACTION, "s", &action);
+      if (g_strcmp0 (action, "app.shortcuts") == 0)
+        continue;
+
+      if (section)
+        {
+          g_autoptr (GMenuModel) section_copy = copy_menu_without_shortcuts (section);
+
+          g_menu_item_set_section (item, section_copy);
+        }
+      g_menu_append_item (copy, item);
+    }
+
+  return G_MENU_MODEL (copy);
+}
+
+static void
+on_menu_sheet_closed_cb (PrielMenuSheet *sheet,
+                         GcalWindow     *self)
+{
+  priel_menu_sheet_set_custom_child (sheet, "weather", NULL);
+  gtk_popover_menu_add_child (GTK_POPOVER_MENU (self->win_menu), GTK_WIDGET (self->weather_settings), "weather");
+  gtk_menu_button_popdown (GTK_MENU_BUTTON (self->menu_button));
+}
+
+/* GTK calls this before each opening. Without a popover the button leaves it to us */
+static void
+create_main_menu_cb (GtkMenuButton *button,
+                     gpointer       user_data)
+{
+  g_autoptr (GMenuModel) model = NULL;
+  GcalWindow *self = GCAL_WINDOW (user_data);
+  AdwDialog *sheet;
+
+  if (!self->narrow)
+    {
+      if (!gtk_menu_button_get_popover (button))
+        gtk_menu_button_set_popover (button, self->win_menu);
+      return;
+    }
+
+  gtk_menu_button_set_popover (button, NULL);
+  gtk_popover_menu_remove_child (GTK_POPOVER_MENU (self->win_menu), GTK_WIDGET (self->weather_settings));
+
+  model = copy_menu_without_shortcuts (gtk_popover_menu_get_menu_model (GTK_POPOVER_MENU (self->win_menu)));
+  sheet = priel_menu_sheet_new (model);
+  adw_dialog_set_title (sheet, _("Main Menu"));
+  priel_menu_sheet_set_custom_child (PRIEL_MENU_SHEET (sheet), "weather", GTK_WIDGET (self->weather_settings));
+  g_signal_connect_object (sheet, "closed", G_CALLBACK (on_menu_sheet_closed_cb), self, 0);
+  adw_dialog_present (sheet, GTK_WIDGET (button));
+}
+#endif
+
 static void
 on_breakpoint_changed (GObject *object,
                        GParamSpec *pspec,
@@ -1258,6 +1328,12 @@ gcal_window_dispose (GObject *object)
 
   g_clear_weak_pointer (&self->last_focused_widget);
 
+#ifdef HAVE_PRIEL
+  if (self->menu_button)
+    gtk_menu_button_set_create_popup_func (GTK_MENU_BUTTON (self->menu_button), NULL, NULL, NULL);
+  g_clear_object (&self->win_menu);
+#endif
+
   /* What waits for its toast is deleted now */
   g_clear_object (&self->deleted_events);
 
@@ -1482,6 +1558,7 @@ gcal_window_class_init (GcalWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, views_stack);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, weather_settings);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, week_view);
+  gtk_widget_class_bind_template_child (widget_class, GcalWindow, win_menu);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, drop_overlay);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, drop_target);
 
@@ -1551,6 +1628,12 @@ gcal_window_init (GcalWindow *self)
   self->deleted_events = gcal_deleted_events_new (self->views_overlay);
   g_signal_connect_object (self->deleted_events, "remove", G_CALLBACK (on_deleted_events_remove_cb), self, 0);
   g_signal_connect_object (self->deleted_events, "restore", G_CALLBACK (on_deleted_events_restore_cb), self, 0);
+
+#ifdef HAVE_PRIEL
+  /* The button lets go of it while the window is narrow */
+  g_object_ref (self->win_menu);
+  gtk_menu_button_set_create_popup_func (GTK_MENU_BUTTON (self->menu_button), create_main_menu_cb, self, NULL);
+#endif
 
   /* devel styling */
   if (g_strcmp0 (PROFILE, "Devel") == 0)
