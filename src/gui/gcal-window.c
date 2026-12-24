@@ -118,6 +118,8 @@ struct _GcalWindow
   /* header_bar widgets */
   GtkWidget          *calendars_list;
   GtkWidget          *menu_button;
+  GtkWidget          *search_row;
+  GtkRevealer        *search_revealer;
 
   GcalEventEditorDialog *event_editor;
   GcalCalendarManagementDialog *calendar_management;
@@ -730,6 +732,21 @@ on_window_today_activated_cb (GSimpleAction *action,
   today = g_date_time_new_now_local ();
 
   update_active_date (self, today);
+}
+
+/* It cannot take the focus before the revealer has shown it */
+static void
+on_search_row_map_cb (GcalSearchButton *search_row,
+                      GcalWindow       *self)
+{
+  gtk_widget_grab_focus (GTK_WIDGET (search_row));
+}
+
+static void
+on_search_row_closed_cb (GcalSearchButton *search_row,
+                         GcalWindow       *self)
+{
+  gtk_revealer_set_reveal_child (self->search_revealer, FALSE);
 }
 
 static void
@@ -1460,6 +1477,8 @@ gcal_window_class_init (GcalWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, split_view);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, sync_indicator);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, search_button);
+  gtk_widget_class_bind_template_child (widget_class, GcalWindow, search_revealer);
+  gtk_widget_class_bind_template_child (widget_class, GcalWindow, search_row);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, views_stack);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, weather_settings);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, week_view);
@@ -1467,6 +1486,8 @@ gcal_window_class_init (GcalWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, drop_target);
 
   gtk_widget_class_bind_template_callback (widget_class, on_breakpoint_changed);
+  gtk_widget_class_bind_template_callback (widget_class, on_search_row_map_cb);
+  gtk_widget_class_bind_template_callback (widget_class, on_search_row_closed_cb);
   gtk_widget_class_bind_template_callback (widget_class, view_changed);
   gtk_widget_class_bind_template_callback (widget_class, get_previous_date_icon);
   gtk_widget_class_bind_template_callback (widget_class, get_previous_date_tooltip);
@@ -1586,6 +1607,13 @@ gcal_window_set_search_query (GcalWindow  *self,
                               const gchar *query)
 {
   g_return_if_fail (GCAL_IS_WINDOW (self));
+
+  if (self->narrow)
+    {
+      gtk_revealer_set_reveal_child (self->search_revealer, TRUE);
+      gcal_search_button_search (GCAL_SEARCH_BUTTON (self->search_row), query);
+      return;
+    }
 
   gcal_search_button_search (GCAL_SEARCH_BUTTON (self->search_button), query);
 }

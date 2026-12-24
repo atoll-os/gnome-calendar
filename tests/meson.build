@@ -42,6 +42,7 @@ tests = [
   'internals',
   'range',
   'range-tree',
+  'search-row',
   'server',
   'time-sheet',
   'utils',

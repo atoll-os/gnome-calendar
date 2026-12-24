@@ -645,6 +645,20 @@ window.narrow-window toolbarview > .top-bar headerbar button {
   min-width: 38px;
 }
 
+/* The search has a row of its own there */
+searchbutton.always-open entry {
+  min-height: 44px;
+  margin: 0 12px 6px 12px;
+}
+
+searchbutton.always-open > popover listview > row {
+  min-height: 36px;
+}
+
+searchbutton > popover label.no-results {
+  margin: 12px;
+}
+
 window.narrow-window agenda-view event {
   min-height: 44px;
 }

@@ -208,6 +208,34 @@ template $GcalWindow: Adw.ApplicationWindow {
             $GcalSearchButton search_button {
               tooltip-text: C_("tooltip", "Search");
             }
+
+            [end]
+            ToggleButton search_toggle {
+              visible: false;
+              icon-name: "edit-find-symbolic";
+              tooltip-text: _("Search Events");
+              /* The entry closes when it loses the focus, and a tap would open it again */
+              focus-on-click: false;
+              active: bind search_revealer.reveal-child bidirectional;
+
+              ShortcutController {
+                scope: managed;
+
+                Shortcut {
+                  trigger: "<Control>f";
+                  action: "activate";
+                }
+              }
+            }
+          }
+
+          [top]
+          Revealer search_revealer {
+            child: $GcalSearchButton search_row {
+              always-open: true;
+              closed => $on_search_row_closed_cb(template) not-swapped;
+              map => $on_search_row_map_cb(template) not-swapped;
+            };
           }
 
           content: Adw.ToastOverlay views_overlay {
@@ -367,6 +395,8 @@ template $GcalWindow: Adw.ApplicationWindow {
       month_page.visible: false;
       week_page.visible: false;
       agenda_page.visible: true;
+      search_button.visible: false;
+      search_toggle.visible: true;
       template.narrow: true;
     }
   }

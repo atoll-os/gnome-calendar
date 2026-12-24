@@ -52,9 +52,7 @@ template $GcalSearchButton: Adw.Bin {
         stop-search => $on_entry_stop_search_cb(template) not-swapped;
 
         accessibility {
-          labelled-by: [
-            entry,
-          ];
+          label: _("Search events");
         }
 
         ShortcutController {
@@ -87,79 +85,93 @@ Popover popover {
     notify::reveal-child => $on_results_revealer_child_reveal_state_changed_cb(template) not-swapped;
     notify::child-revealed => $on_results_revealer_child_reveal_state_changed_cb(template) not-swapped;
 
-    ScrolledWindow {
-      max-content-width: 450;
-      max-content-height: 400;
-      propagate-natural-width: true;
-      propagate-natural-height: true;
-      hscrollbar-policy: never;
+    Box {
+      orientation: vertical;
 
-      ListView results_listview {
-        hscroll-policy: natural;
-        vscroll-policy: natural;
-        single-click-activate: true;
+      ScrolledWindow {
+        max-content-width: 450;
+        max-content-height: 400;
+        propagate-natural-width: true;
+        propagate-natural-height: true;
+        hscrollbar-policy: never;
 
-        model: SingleSelection results_selection_model {
-          autoselect: true;
-          can-unselect: false;
-        };
+        ListView results_listview {
+          hscroll-policy: natural;
+          vscroll-policy: natural;
+          single-click-activate: true;
 
-        factory: BuilderListItemFactory {
-          template ListItem {
-            activatable: true;
-            selectable: true;
+          model: SingleSelection results_selection_model {
+            autoselect: true;
+            can-unselect: false;
+          };
 
-            child: Box {
-              Image image {
-                valign: center;
-                hexpand: false;
-                icon-size: normal;
-                paintable: bind template.item as <$GcalSearchHit>.primary-icon;
+          factory: BuilderListItemFactory {
+            template ListItem {
+              activatable: true;
+              selectable: true;
 
-                accessibility {
-                  labelled-by: [
-                    title,
-                  ];
+              child: Box {
+                Image image {
+                  valign: center;
+                  hexpand: false;
+                  icon-size: normal;
+                  paintable: bind template.item as <$GcalSearchHit>.primary-icon;
+
+                  accessibility {
+                    labelled-by: [
+                      title,
+                    ];
+                  }
+
+                  styles [
+                    "title",
+                  ]
                 }
 
-                styles [
-                  "title",
-                ]
-              }
+                Label title {
+                  use-markup: true;
+                  ellipsize: end;
+                  xalign: 0.0;
+                  max-width-chars: 40;
+                  label: bind $escape_markup_cb(template.item as <$GcalSearchHit>.title);
+                }
 
-              Label title {
-                use-markup: true;
-                ellipsize: end;
-                xalign: 0.0;
-                max-width-chars: 40;
-                label: bind $escape_markup_cb(template.item as <$GcalSearchHit>.title);
-              }
+                Label separator {
+                  label: "—";
+                  visible: bind $string_is_not_empty_cb(template.item as <$GcalSearchHit>.subtitle);
 
-              Label separator {
-                label: "—";
-                visible: bind $string_is_not_empty_cb(template.item as <$GcalSearchHit>.subtitle);
+                  styles [
+                    "dimmed",
+                  ]
+                }
 
-                styles [
-                  "dimmed",
-                ]
-              }
+                Label subtitle {
+                  hexpand: true;
+                  use-markup: true;
+                  ellipsize: end;
+                  xalign: 0.0;
+                  label: bind $escape_markup_cb(template.item as <$GcalSearchHit>.subtitle);
 
-              Label subtitle {
-                hexpand: true;
-                use-markup: true;
-                ellipsize: end;
-                xalign: 0.0;
-                label: bind $escape_markup_cb(template.item as <$GcalSearchHit>.subtitle);
+                  styles [
+                    "subtitle",
+                  ]
+                }
+              };
+            }
+          };
 
-                styles [
-                  "subtitle",
-                ]
-              }
-            };
-          }
-        };
+          activate => $on_results_listview_activated_cb(template) not-swapped;
+        }
+      }
 
-        activate => $on_results_listview_activated_cb(template) not-swapped;
+      Label no_results {
+        visible: false;
+        label: _("No results found");
+
+        styles [
+          "dimmed",
+          "no-results",
+        ]
       }
     }
   }

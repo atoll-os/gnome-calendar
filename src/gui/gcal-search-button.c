@@ -36,11 +36,14 @@ struct _GcalSearchButton
   AdwBin               parent;
 
   GtkEditable         *entry;
+  GtkWidget           *no_results;
   GtkWidget           *popover;
   GtkListView         *results_listview;
   GtkRevealer         *results_revealer;
   GtkSingleSelection  *results_selection_model;
   GtkStack            *stack;
+
+  gboolean             always_open;
 
   GCancellable        *cancellable;
   gint                 max_width_chars;
@@ -48,6 +51,22 @@ struct _GcalSearchButton
 };
 
 G_DEFINE_TYPE (GcalSearchButton, gcal_search_button, ADW_TYPE_BIN)
+
+enum
+{
+  PROP_0,
+  PROP_ALWAYS_OPEN,
+  N_PROPS
+};
+
+enum
+{
+  CLOSED,
+  N_SIGNALS
+};
+
+static GParamSpec *properties[N_PROPS];
+static guint signals[N_SIGNALS];
 
 
 /*
@@ -70,13 +89,18 @@ hide_suggestions (GcalSearchButton *self)
 static void
 quit_search_entry (GcalSearchButton *self)
 {
-  gtk_editable_set_width_chars (self->entry, 0);
-  gtk_editable_set_max_width_chars (self->entry, 0);
-  gtk_stack_set_visible_child_name (self->stack, "button");
+  if (!self->always_open)
+    {
+      gtk_editable_set_width_chars (self->entry, 0);
+      gtk_editable_set_max_width_chars (self->entry, 0);
+      gtk_stack_set_visible_child_name (self->stack, "button");
+    }
 
   hide_suggestions (self);
 
   gtk_editable_set_text (self->entry, "");
+
+  g_signal_emit (self, signals[CLOSED], 0);
 }
 
 static inline void
@@ -163,9 +187,11 @@ on_search_finished_cb (GObject      *source_object,
   self = GCAL_SEARCH_BUTTON (user_data);
   model = gcal_search_engine_search_finish (GCAL_SEARCH_ENGINE (source_object), result, &error);
 
+  n_results = model ? g_list_model_get_n_items (model) : 0;
+  gtk_widget_set_visible (self->no_results, n_results == 0);
+
   set_model (self, model);
 
-  n_results = model ? g_list_model_get_n_items (model) : 0;
   message = n_results == 0 ? _("No results found") : g_strdup_printf (ngettext ("One result found",
                                                                                 "%u results found",
                                                                                 n_results),
@@ -339,6 +365,61 @@ gcal_search_button_finalize (GObject *object)
   G_OBJECT_CLASS (gcal_search_button_parent_class)->finalize (object);
 }
 
+static gboolean
+gcal_search_button_grab_focus (GtkWidget *widget)
+{
+  GcalSearchButton *self = GCAL_SEARCH_BUTTON (widget);
+
+  if (self->always_open)
+    return gtk_widget_grab_focus (GTK_WIDGET (self->entry));
+
+  return GTK_WIDGET_CLASS (gcal_search_button_parent_class)->grab_focus (widget);
+}
+
+static void
+gcal_search_button_get_property (GObject    *object,
+                                 guint       property_id,
+                                 GValue     *value,
+                                 GParamSpec *pspec)
+{
+  GcalSearchButton *self = GCAL_SEARCH_BUTTON (object);
+
+  switch (property_id)
+    {
+    case PROP_ALWAYS_OPEN:
+      g_value_set_boolean (value, self->always_open);
+      break;
+
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
+    }
+}
+
+static void
+gcal_search_button_set_property (GObject      *object,
+                                 guint         property_id,
+                                 const GValue *value,
+                                 GParamSpec   *pspec)
+{
+  GcalSearchButton *self = GCAL_SEARCH_BUTTON (object);
+
+  switch (property_id)
+    {
+    case PROP_ALWAYS_OPEN:
+      self->always_open = g_value_get_boolean (value);
+      if (self->always_open)
+        {
+          gtk_stack_set_visible_child_full (self->stack, "entry", GTK_STACK_TRANSITION_TYPE_NONE);
+          gtk_widget_set_hexpand (GTK_WIDGET (self->entry), TRUE);
+          gtk_widget_add_css_class (GTK_WIDGET (self), "always-open");
+        }
+      break;
+
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
+    }
+}
+
 static void
 gcal_search_button_class_init (GcalSearchButtonClass *klass)
 {
@@ -347,10 +428,34 @@ gcal_search_button_class_init (GcalSearchButtonClass *klass)
 
   object_class->dispose = gcal_search_button_dispose;
   object_class->finalize = gcal_search_button_finalize;
+  object_class->get_property = gcal_search_button_get_property;
+  object_class->set_property = gcal_search_button_set_property;
+
+  widget_class->grab_focus = gcal_search_button_grab_focus;
+
+  /**
+   * GcalSearchButton:always-open:
+   *
+   * Whether it is an entry from the beginning, and not a button that turns into one.
+   */
+  properties[PROP_ALWAYS_OPEN] = g_param_spec_boolean ("always-open", NULL, NULL,
+                                                       FALSE,
+                                                       G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
+
+  g_object_class_install_properties (object_class, N_PROPS, properties);
+
+  /* A result was opened, or the search was left */
+  signals[CLOSED] = g_signal_new ("closed",
+                                  GCAL_TYPE_SEARCH_BUTTON,
+                                  G_SIGNAL_RUN_LAST,
+                                  0, NULL, NULL, NULL,
+                                  G_TYPE_NONE,
+                                  0);
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/calendar/ui/gui/gcal-search-button.ui");
 
   gtk_widget_class_bind_template_child (widget_class, GcalSearchButton, entry);
+  gtk_widget_class_bind_template_child (widget_class, GcalSearchButton, no_results);
   gtk_widget_class_bind_template_child (widget_class, GcalSearchButton, popover);
   gtk_widget_class_bind_template_child (widget_class, GcalSearchButton, results_listview);
   gtk_widget_class_bind_template_child (widget_class, GcalSearchButton, results_selection_model);
