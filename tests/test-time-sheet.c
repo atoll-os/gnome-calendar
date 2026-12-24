@@ -136,18 +136,32 @@ choose_time (AdwDialog   *sheet,
   type_digits (sheet, digits);
 }
 
-/* Presses Enter where the numbers are, which is not an entry: the dialog alone does nothing with it */
+static void
+on_clicked_cb (GtkButton *button,
+               gboolean  *clicked)
+{
+  *clicked = TRUE;
+}
+
+/* Presses Enter where the numbers are: the button of the sheet, and not the default one of the window behind it */
 static void
 time_sheet_enter (void)
 {
   g_autoptr (GListModel) controllers = NULL;
   GtkWidget *window;
+  GtkWidget *behind;
   GtkWidget *picker;
   AdwDialog *sheet;
+  gboolean behind_clicked = FALSE;
   gboolean found = FALSE;
   gint time = -1;
 
+  behind = gtk_button_new_with_label ("Behind");
+  g_signal_connect (behind, "clicked", G_CALLBACK (on_clicked_cb), &behind_clicked);
+
   window = adw_window_new ();
+  adw_window_set_content (ADW_WINDOW (window), behind);
+  gtk_window_set_default_widget (GTK_WINDOW (window), behind);
   gtk_window_present (GTK_WINDOW (window));
 
   sheet = gcal_time_sheet_new ("Start", 9, 7, GCAL_TIME_FORMAT_24H, "UTC");
@@ -180,6 +194,7 @@ time_sheet_enter (void)
   while (time == -1)
     g_main_context_iteration (NULL, TRUE);
   g_assert_cmpint (time, ==, 907);
+  g_assert_false (behind_clicked);
 
   gtk_window_destroy (GTK_WINDOW (window));
 }

@@ -26,6 +26,7 @@ Every commit is written so that it could go upstream; offering one there is done
 | event-editor: Choose dates and times in sheets | Atoll | carried; its time sheet is only built without Priel |
 | event-editor: Move the end along with the start | Atoll | carried; for wide windows too |
 | event-editor: Set times with Priel's time picker | Atoll | carried; the widget is from [Priel](https://github.com/atoll-os/priel) |
+| event-editor: Leave Enter to Priel's time picker | Atoll | carried; can be squashed into the one above it |
 | Update German translation | Atoll | carried |
 | docs: Describe Atoll's changes | Atoll | stays here |
 
@@ -53,7 +54,7 @@ the start, and places with spaces in the address of the map.
 
 ## Priel
 
-The time picker is `PrielTimePicker`, from version 0.0.6 on. The feature `priel` of meson is `auto`: without the library
+The time picker is `PrielTimePicker`, from version 0.0.7 on. The feature `priel` of meson is `auto`: without the library
 the sheet has keys for the hours and minutes instead. A package passes `-Dpriel=enabled`, so that a missing library stops
 the build. The two sheets are `gcal-time-sheet-priel.c` and `gcal-time-sheet.c`; one of them is built.
 

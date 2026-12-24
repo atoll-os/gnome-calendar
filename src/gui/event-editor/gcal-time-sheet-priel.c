@@ -140,20 +140,12 @@ gcal_time_sheet_class_init (GcalTimeSheetClass *klass)
 static void
 gcal_time_sheet_init (GcalTimeSheet *self)
 {
-  GtkEventController *controller;
-
   gtk_widget_init_template (GTK_WIDGET (self));
 
   self->picker = PRIEL_TIME_PICKER (priel_time_picker_new ());
+  priel_time_picker_set_activates_default (self->picker, TRUE);
   gtk_widget_set_halign (GTK_WIDGET (self->picker), GTK_ALIGN_CENTER);
   gtk_box_prepend (self->content_box, GTK_WIDGET (self->picker));
-
-  /* The picker leaves Enter to the dialog, where it only reaches the default button from entries */
-  controller = gtk_shortcut_controller_new ();
-  gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-                                        gtk_shortcut_new (gtk_shortcut_trigger_parse_string ("Return|ISO_Enter|KP_Enter"),
-                                                          gtk_named_action_new ("default.activate")));
-  gtk_widget_add_controller (GTK_WIDGET (self->picker), controller);
 
   adw_dialog_set_focus (ADW_DIALOG (self), GTK_WIDGET (self->picker));
 }
