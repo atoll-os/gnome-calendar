@@ -22,9 +22,14 @@
 
 #include <adwaita.h>
 
+#include "gcal-deleted-items.h"
+
 G_BEGIN_DECLS
 
 #define GCAL_TYPE_CALENDARS_PAGE (gcal_calendars_page_get_type())
 G_DECLARE_FINAL_TYPE (GcalCalendarsPage, gcal_calendars_page, GCAL, CALENDARS_PAGE, AdwNavigationPage)
+
+void                 gcal_calendars_page_set_deleted_items       (GcalCalendarsPage *self,
+                                                                  GcalDeletedItems  *deleted_items);
 
 G_END_DECLS

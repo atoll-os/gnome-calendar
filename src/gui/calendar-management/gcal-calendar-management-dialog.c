@@ -56,6 +56,9 @@ struct _GcalCalendarManagementDialog
   AdwDialog           parent;
 
   AdwNavigationView  *navigation_view;
+  AdwToastOverlay    *toast_overlay;
+
+  GcalDeletedItems   *deleted_items;
 
   /* flags */
   ESource            *source;
@@ -138,6 +141,9 @@ gcal_calendar_management_dialog_unmap (GtkWidget *widget)
 
   set_page (self, "calendars", NULL);
 
+  /* What waits for its toast is removed now */
+  gcal_deleted_items_flush (self->deleted_items);
+
   GTK_WIDGET_CLASS (gcal_calendar_management_dialog_parent_class)->unmap (widget);
 }
 
@@ -147,17 +153,31 @@ gcal_calendar_management_dialog_unmap (GtkWidget *widget)
  */
 
 static void
+gcal_calendar_management_dialog_finalize (GObject *object)
+{
+  GcalCalendarManagementDialog *self = GCAL_CALENDAR_MANAGEMENT_DIALOG (object);
+
+  g_clear_object (&self->deleted_items);
+
+  G_OBJECT_CLASS (gcal_calendar_management_dialog_parent_class)->finalize (object);
+}
+
+static void
 gcal_calendar_management_dialog_class_init (GcalCalendarManagementDialogClass *klass)
 {
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
 
   g_type_ensure (E_TYPE_SOURCE_LOCAL);
+
+  object_class->finalize = gcal_calendar_management_dialog_finalize;
 
   widget_class->unmap = gcal_calendar_management_dialog_unmap;
 
   gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/calendar/ui/gui/calendar-management/gcal-calendar-management-dialog.ui");
 
   gtk_widget_class_bind_template_child (widget_class, GcalCalendarManagementDialog, navigation_view);
+  gtk_widget_class_bind_template_child (widget_class, GcalCalendarManagementDialog, toast_overlay);
 
   gtk_widget_class_bind_template_callback (widget_class, on_navigation_view_popped_cb);
 }
@@ -192,6 +212,9 @@ gcal_calendar_management_dialog_init (GcalCalendarManagementDialog *self)
 
       self->pages[i] = page;
     }
+
+  self->deleted_items = gcal_deleted_items_new (self->toast_overlay, 7);
+  gcal_calendars_page_set_deleted_items (GCAL_CALENDARS_PAGE (self->pages[GCAL_PAGE_CALENDARS]), self->deleted_items);
 
   set_page (self, "calendars", NULL);
 }

@@ -1,4 +1,4 @@
-/* gcal-deleted-events.h
+/* gcal-deleted-items.h
  *
  * Copyright 2026 The Atoll authors
  *
@@ -22,21 +22,21 @@
 
 #include <adwaita.h>
 
-#include "gcal-event.h"
-
 G_BEGIN_DECLS
 
-#define GCAL_TYPE_DELETED_EVENTS (gcal_deleted_events_get_type ())
-G_DECLARE_FINAL_TYPE (GcalDeletedEvents, gcal_deleted_events, GCAL, DELETED_EVENTS, GObject)
+#define GCAL_TYPE_DELETED_ITEMS (gcal_deleted_items_get_type ())
+G_DECLARE_FINAL_TYPE (GcalDeletedItems, gcal_deleted_items, GCAL, DELETED_ITEMS, GObject)
 
-GcalDeletedEvents*   gcal_deleted_events_new                     (AdwToastOverlay       *overlay);
+GcalDeletedItems*   gcal_deleted_items_new                      (AdwToastOverlay       *overlay,
+                                                                  guint                  timeout);
 
-void                 gcal_deleted_events_add                     (GcalDeletedEvents     *self,
-                                                                  GcalEvent             *event,
-                                                                  GcalRecurrenceModType  modifier);
+void                 gcal_deleted_items_add                     (GcalDeletedItems     *self,
+                                                                  GObject               *object,
+                                                                  gint                   detail,
+                                                                  const gchar           *title);
 
-void                 gcal_deleted_events_undo                    (GcalDeletedEvents     *self);
+void                 gcal_deleted_items_undo                    (GcalDeletedItems     *self);
 
-void                 gcal_deleted_events_flush                   (GcalDeletedEvents     *self);
+void                 gcal_deleted_items_flush                   (GcalDeletedItems     *self);
 
 G_END_DECLS

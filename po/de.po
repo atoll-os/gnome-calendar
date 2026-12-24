@@ -260,7 +260,7 @@ msgstr "Kalender _hinzufügen"
 #: src/gui/calendar-management/gcal-calendars-page.c:349
 #, c-format
 msgid "Calendar “%s” removed"
-msgstr "Kalender »%s« wurde entfernt"
+msgstr "»%s« entfernt"
 
 #: src/gui/calendar-management/gcal-calendars-page.c:354
 #: src/gui/gcal-window.c:1020
@@ -1527,14 +1527,15 @@ msgstr "Woche"
 msgid "Agenda"
 msgstr "Agenda"
 
-#: src/gui/gcal-deleted-events.c:233
+#: src/gui/gcal-window.c:1131
 msgid "Event deleted"
 msgstr "Gelöscht"
 
-#: src/gui/gcal-deleted-events.c:235
+#. Translators: events or calendars
+#: src/gui/gcal-deleted-items.c:240
 #, c-format
-msgid "%u event deleted"
-msgid_plural "%u events deleted"
+msgid "%u deleted"
+msgid_plural "%u deleted"
 msgstr[0] "%u gelöscht"
 msgstr[1] "%u gelöscht"
 

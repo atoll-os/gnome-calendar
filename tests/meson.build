@@ -34,7 +34,7 @@ libgcal_test_dep = declare_dependency(
 tests = [
   'compact-month',
   'daylight-saving',
-  'deleted-events',
+  'deleted-items',
   'discoverer',
   'event',
   'event-details',

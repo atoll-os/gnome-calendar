@@ -1,4 +1,4 @@
-/* gcal-deleted-events.c
+/* gcal-deleted-items.c
  *
  * Copyright 2026 The Atoll authors
  *
@@ -18,9 +18,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#define G_LOG_DOMAIN "GcalDeletedEvents"
+#define G_LOG_DOMAIN "GcalDeletedItems"
 
-#include "gcal-deleted-events.h"
+#include "gcal-deleted-items.h"
 
 #include <glib/gi18n.h>
 
@@ -28,15 +28,15 @@
 #define TOAST_HIDE_TIME 500
 
 /**
- * GcalDeletedEvents:
+ * GcalDeletedItems:
  *
- * The events that were deleted, but can still be brought back.
+ * The events or calendars that were deleted, but can still be brought back.
  *
- * Toasts are shown one after the other, so events that are deleted while the toast shows share it.
- * Its time begins again with each of them, and "Undo" brings back all. None is removed from its
- * calendar before the toast is off the screen.
+ * Toasts are shown one after the other, so items that are deleted while the toast shows share it.
+ * Its time begins again with each of them, and "Undo" brings back all. None is removed before the
+ * toast is off the screen.
  */
-struct _GcalDeletedEvents
+struct _GcalDeletedItems
 {
   GObject             parent;
 
@@ -44,12 +44,13 @@ struct _GcalDeletedEvents
   AdwToast           *toast;
   GPtrArray          *items;
   guint               remove_id;
+  guint               timeout;
 };
 
 typedef struct
 {
-  GcalEvent             *event;
-  GcalRecurrenceModType  modifier;
+  GObject            *object;
+  gint                detail;
 } Item;
 
 enum
@@ -61,20 +62,20 @@ enum
 
 static guint signals[N_SIGNALS];
 
-G_DEFINE_FINAL_TYPE (GcalDeletedEvents, gcal_deleted_events, G_TYPE_OBJECT)
+G_DEFINE_FINAL_TYPE (GcalDeletedItems, gcal_deleted_items, G_TYPE_OBJECT)
 
 static void
 item_free (gpointer data)
 {
   Item *item = data;
 
-  g_object_unref (item->event);
+  g_object_unref (item->object);
   g_free (item);
 }
 
 /* The handlers may delete something themselves, so the list is a new one by then */
 static void
-emit_for_all (GcalDeletedEvents *self,
+emit_for_all (GcalDeletedItems *self,
               guint              signal_id)
 {
   g_autoptr (GPtrArray) items = g_steal_pointer (&self->items);
@@ -86,14 +87,14 @@ emit_for_all (GcalDeletedEvents *self,
     {
       Item *item = g_ptr_array_index (items, i);
 
-      g_signal_emit (self, signals[signal_id], 0, item->event, item->modifier);
+      g_signal_emit (self, signals[signal_id], 0, item->object, item->detail);
     }
 }
 
 static gboolean
 remove_events_cb (gpointer user_data)
 {
-  GcalDeletedEvents *self = GCAL_DELETED_EVENTS (user_data);
+  GcalDeletedItems *self = GCAL_DELETED_ITEMS (user_data);
 
   self->remove_id = 0;
   emit_for_all (self, REMOVE);
@@ -103,7 +104,7 @@ remove_events_cb (gpointer user_data)
 
 static void
 on_toast_dismissed_cb (AdwToast          *toast,
-                       GcalDeletedEvents *self)
+                       GcalDeletedItems *self)
 {
   if (toast != self->toast)
     return;
@@ -115,136 +116,147 @@ on_toast_dismissed_cb (AdwToast          *toast,
 }
 
 static void
-gcal_deleted_events_dispose (GObject *object)
+gcal_deleted_items_dispose (GObject *object)
 {
-  GcalDeletedEvents *self = GCAL_DELETED_EVENTS (object);
+  GcalDeletedItems *self = GCAL_DELETED_ITEMS (object);
 
-  gcal_deleted_events_flush (self);
+  gcal_deleted_items_flush (self);
   g_clear_weak_pointer (&self->overlay);
 
-  G_OBJECT_CLASS (gcal_deleted_events_parent_class)->dispose (object);
+  G_OBJECT_CLASS (gcal_deleted_items_parent_class)->dispose (object);
 }
 
 static void
-gcal_deleted_events_finalize (GObject *object)
+gcal_deleted_items_finalize (GObject *object)
 {
-  GcalDeletedEvents *self = GCAL_DELETED_EVENTS (object);
+  GcalDeletedItems *self = GCAL_DELETED_ITEMS (object);
 
   g_ptr_array_unref (self->items);
 
-  G_OBJECT_CLASS (gcal_deleted_events_parent_class)->finalize (object);
+  G_OBJECT_CLASS (gcal_deleted_items_parent_class)->finalize (object);
 }
 
 static void
-gcal_deleted_events_class_init (GcalDeletedEventsClass *klass)
+gcal_deleted_items_class_init (GcalDeletedItemsClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
-  object_class->dispose = gcal_deleted_events_dispose;
-  object_class->finalize = gcal_deleted_events_finalize;
+  object_class->dispose = gcal_deleted_items_dispose;
+  object_class->finalize = gcal_deleted_items_finalize;
 
-  /* The event cannot be brought back any more */
+  /* The item cannot be brought back any more */
   signals[REMOVE] = g_signal_new ("remove",
-                                  GCAL_TYPE_DELETED_EVENTS,
+                                  GCAL_TYPE_DELETED_ITEMS,
                                   G_SIGNAL_RUN_LAST,
                                   0, NULL, NULL, NULL,
                                   G_TYPE_NONE,
                                   2,
-                                  GCAL_TYPE_EVENT,
+                                  G_TYPE_OBJECT,
                                   G_TYPE_INT);
 
-  /* The event was brought back */
+  /* The item was brought back */
   signals[RESTORE] = g_signal_new ("restore",
-                                   GCAL_TYPE_DELETED_EVENTS,
+                                   GCAL_TYPE_DELETED_ITEMS,
                                    G_SIGNAL_RUN_LAST,
                                    0, NULL, NULL, NULL,
                                    G_TYPE_NONE,
                                    2,
-                                   GCAL_TYPE_EVENT,
+                                   G_TYPE_OBJECT,
                                    G_TYPE_INT);
 }
 
 static void
-gcal_deleted_events_init (GcalDeletedEvents *self)
+gcal_deleted_items_init (GcalDeletedItems *self)
 {
   self->items = g_ptr_array_new_with_free_func (item_free);
 }
 
 /**
- * gcal_deleted_events_new:
+ * gcal_deleted_items_new:
  * @overlay: where the toast is shown
+ * @timeout: how long it shows after the last deletion, in seconds
  *
- * Returns: (transfer full): a #GcalDeletedEvents
+ * Returns: (transfer full): a #GcalDeletedItems
  */
-GcalDeletedEvents*
-gcal_deleted_events_new (AdwToastOverlay *overlay)
+GcalDeletedItems*
+gcal_deleted_items_new (AdwToastOverlay *overlay,
+                        guint            timeout)
 {
-  GcalDeletedEvents *self = g_object_new (GCAL_TYPE_DELETED_EVENTS, NULL);
+  GcalDeletedItems *self = g_object_new (GCAL_TYPE_DELETED_ITEMS, NULL);
 
   g_set_weak_pointer (&self->overlay, overlay);
+  self->timeout = timeout;
 
   return self;
 }
 
 /**
- * gcal_deleted_events_add:
- * @self: a #GcalDeletedEvents
- * @event: the event to delete
- * @modifier: which of its occurrences
+ * gcal_deleted_items_add:
+ * @self: a #GcalDeletedItems
+ * @object: what is deleted
+ * @detail: a number that is handed to the signals
+ * @title: what the toast says when @object is the only one
  *
- * Shows a toast that can bring @event back. GcalDeletedEvents::remove is emitted when it is gone.
+ * Shows a toast that can bring @object back. GcalDeletedItems::remove is emitted when it is gone.
  */
 void
-gcal_deleted_events_add (GcalDeletedEvents     *self,
-                         GcalEvent             *event,
-                         GcalRecurrenceModType  modifier)
+gcal_deleted_items_add (GcalDeletedItems *self,
+                        GObject          *object,
+                        gint              detail,
+                        const gchar      *title)
 {
-  g_autofree gchar *title = NULL;
   Item *item;
 
-  g_return_if_fail (GCAL_IS_DELETED_EVENTS (self));
-  g_return_if_fail (GCAL_IS_EVENT (event));
+  g_return_if_fail (GCAL_IS_DELETED_ITEMS (self));
+  g_return_if_fail (G_IS_OBJECT (object));
 
-  /* The toast of those is going away */
-  if (self->remove_id)
-    emit_for_all (self, REMOVE);
+  /* The toast of those that wait is going away, so the new one takes them over */
+  g_clear_handle_id (&self->remove_id, g_source_remove);
 
   item = g_new0 (Item, 1);
-  item->event = g_object_ref (event);
-  item->modifier = modifier;
+  item->object = g_object_ref (object);
+  item->detail = detail;
   g_ptr_array_add (self->items, item);
 
   if (!self->toast)
     {
       self->toast = adw_toast_new ("");
       adw_toast_set_priority (self->toast, ADW_TOAST_PRIORITY_HIGH);
+      adw_toast_set_timeout (self->toast, self->timeout);
       adw_toast_set_button_label (self->toast, _("_Undo"));
-      g_signal_connect_object (self->toast, "button-clicked", G_CALLBACK (gcal_deleted_events_undo), self, G_CONNECT_SWAPPED);
+      g_signal_connect_object (self->toast, "button-clicked", G_CALLBACK (gcal_deleted_items_undo), self, G_CONNECT_SWAPPED);
       g_signal_connect_object (self->toast, "dismissed", G_CALLBACK (on_toast_dismissed_cb), self, 0);
     }
 
   if (self->items->len == 1)
-    title = g_strdup (_("Event deleted"));
+    {
+      adw_toast_set_title (self->toast, title);
+    }
   else
-    title = g_strdup_printf (ngettext ("%u event deleted", "%u events deleted", self->items->len), self->items->len);
-  adw_toast_set_title (self->toast, title);
+    {
+      g_autofree gchar *shared_title = NULL;
+
+      /* Translators: events or calendars */
+      shared_title = g_strdup_printf (ngettext ("%u deleted", "%u deleted", self->items->len), self->items->len);
+      adw_toast_set_title (self->toast, shared_title);
+    }
 
   if (self->overlay)
     adw_toast_overlay_add_toast (self->overlay, g_object_ref (self->toast));
 }
 
 /**
- * gcal_deleted_events_undo:
- * @self: a #GcalDeletedEvents
+ * gcal_deleted_items_undo:
+ * @self: a #GcalDeletedItems
  *
- * Brings back every event that can still be brought back.
+ * Brings back everything that can still be brought back.
  */
 void
-gcal_deleted_events_undo (GcalDeletedEvents *self)
+gcal_deleted_items_undo (GcalDeletedItems *self)
 {
   g_autoptr (AdwToast) toast = NULL;
 
-  g_return_if_fail (GCAL_IS_DELETED_EVENTS (self));
+  g_return_if_fail (GCAL_IS_DELETED_ITEMS (self));
 
   toast = g_steal_pointer (&self->toast);
   emit_for_all (self, RESTORE);
@@ -253,17 +265,17 @@ gcal_deleted_events_undo (GcalDeletedEvents *self)
 }
 
 /**
- * gcal_deleted_events_flush:
- * @self: a #GcalDeletedEvents
+ * gcal_deleted_items_flush:
+ * @self: a #GcalDeletedItems
  *
  * Removes what waits, now. For a window that closes.
  */
 void
-gcal_deleted_events_flush (GcalDeletedEvents *self)
+gcal_deleted_items_flush (GcalDeletedItems *self)
 {
   g_autoptr (AdwToast) toast = NULL;
 
-  g_return_if_fail (GCAL_IS_DELETED_EVENTS (self));
+  g_return_if_fail (GCAL_IS_DELETED_ITEMS (self));
 
   toast = g_steal_pointer (&self->toast);
   emit_for_all (self, REMOVE);

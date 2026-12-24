@@ -7,7 +7,9 @@ template $GcalCalendarManagementDialog: Adw.Dialog {
   height-request: 500;
   content-width: 500;
 
-  Adw.NavigationView navigation_view {
-    popped => $on_navigation_view_popped_cb(template) not-swapped;
+  Adw.ToastOverlay toast_overlay {
+    child: Adw.NavigationView navigation_view {
+      popped => $on_navigation_view_popped_cb(template) not-swapped;
+    };
   }
 }
