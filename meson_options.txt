@@ -1,2 +1,3 @@
 option('tracing', type: 'boolean', value: false, description: 'add extra debugging information')
+option('priel', type: 'feature', value: 'auto', description: 'time picker for narrow windows, with the Priel widgets')
 option('profile', type: 'combo', choices: ['default', 'development'], value: 'default')

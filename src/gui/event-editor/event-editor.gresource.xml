@@ -14,6 +14,7 @@
     <file compressed="true">gcal-schedule-section.ui</file>
     <file compressed="true">gcal-summary-section.ui</file>
     <file compressed="true">gcal-time-sheet.ui</file>
+    <file compressed="true">gcal-time-sheet-priel.ui</file>
     <file compressed="true">gcal-time-zone-dialog.ui</file>
     <file compressed="true">gcal-time-zone-dialog-row.ui</file>
     <file compressed="true">gcal-attendees-section.ui</file>

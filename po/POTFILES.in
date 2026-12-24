@@ -44,6 +44,7 @@ src/gui/event-editor/gcal-schedule-section.blp
 src/gui/event-editor/gcal-schedule-section.c
 src/gui/event-editor/gcal-summary-section.blp
 src/gui/event-editor/gcal-summary-section.c
+src/gui/event-editor/gcal-time-sheet-priel.blp
 src/gui/event-editor/gcal-time-sheet.blp
 src/gui/event-editor/gcal-time-zone-dialog.blp
 src/gui/event-editor/gcal-time-zone-dialog.c
