@@ -59,6 +59,7 @@ struct _GcalEventEditorDialog
   GtkWidget                *cancel_button;
   GtkWidget                *delete_group;
   GtkWidget                *done_button;
+  AdwHeaderBar             *header_bar;
   GcalEventEditorSection   *summary_section;
   GcalEventEditorSection   *attendees_section;
   GtkWidget                *nav_view;
@@ -121,10 +122,19 @@ static void
 set_writable (GcalEventEditorDialog *self,
               gboolean               writable)
 {
+  const gchar *label;
+
+  if (!writable)
+    label = _("_Done");
+  else if (self->event_is_new)
+    label = _("_Add");
+  else
+    label = _("_Save");
+
+  gtk_button_set_label (GTK_BUTTON (self->done_button), label);
+
   if (self->writable == writable)
     return;
-
-  gtk_button_set_label (GTK_BUTTON (self->done_button), writable ? _("_Save") : _("_Done"));
 
   self->writable = writable;
 
@@ -169,13 +179,13 @@ set_event (GcalEventEditorDialog *self,
 
   gcal_calendar_combo_row_set_calendar (self->calendar_combo_row, calendar);
 
+  self->event_is_new = new_event;
   set_writable (self, !gcal_calendar_is_read_only (calendar));
   gboolean has_participants = gcal_event_get_organizer (self->edited_event) != NULL;
   gtk_widget_set_visible (GTK_WIDGET (self->attendees_section), has_participants);
 
   gtk_widget_set_visible (self->cancel_button, self->writable);
 
-  self->event_is_new = new_event;
   gtk_widget_set_visible (self->delete_group, !new_event && self->writable);
 
   /* fill attendees list */
@@ -587,6 +597,20 @@ gcal_event_editor_dialog_set_property (GObject      *object,
     }
 }
 
+/* With large text a narrow window has room for the two buttons only. A breakpoint would unmap the
+ * entry that has the focus, and the on-screen keyboard would stay away */
+static void
+gcal_event_editor_dialog_map (GtkWidget *widget)
+{
+  GcalEventEditorDialog *self = GCAL_EVENT_EDITOR_DIALOG (widget);
+  gint width = gtk_widget_get_width (GTK_WIDGET (gtk_widget_get_root (widget)));
+
+  adw_header_bar_set_show_title (self->header_bar,
+                                 width > adw_length_unit_to_px (ADW_LENGTH_UNIT_SP, 260, gtk_widget_get_settings (widget)));
+
+  GTK_WIDGET_CLASS (gcal_event_editor_dialog_parent_class)->map (widget);
+}
+
 static void
 gcal_event_editor_dialog_class_init (GcalEventEditorDialogClass *klass)
 {
@@ -605,6 +629,8 @@ gcal_event_editor_dialog_class_init (GcalEventEditorDialogClass *klass)
   object_class->finalize = gcal_event_editor_dialog_finalize;
   object_class->get_property = gcal_event_editor_dialog_get_property;
   object_class->set_property = gcal_event_editor_dialog_set_property;
+
+  widget_class->map = gcal_event_editor_dialog_map;
 
   signals[REMOVE_EVENT] = g_signal_new ("remove-event",
                                         GCAL_TYPE_EVENT_EDITOR_DIALOG,
@@ -658,6 +684,7 @@ gcal_event_editor_dialog_class_init (GcalEventEditorDialogClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, cancel_button);
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, delete_group);
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, done_button);
+  gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, header_bar);
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, attendees_section);
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, summary_section);
   gtk_widget_class_bind_template_child (widget_class, GcalEventEditorDialog, nav_view);
