@@ -193,6 +193,31 @@ gcal_event_schedule_set_time_format (const GcalEventSchedule *values, GcalTimeFo
   return copy;
 }
 
+/* The event moves with its start: returns where it ends if it begins at @start and is as long as before. */
+static GDateTime *
+get_moved_end (const GcalScheduleValues *values,
+               GDateTime                *start)
+{
+  if (values->all_day)
+    {
+      GDate old_day, new_day;
+
+      /* Whole days, some of them have 23 or 25 hours */
+      g_date_set_dmy (&old_day,
+                      g_date_time_get_day_of_month (values->date_start),
+                      g_date_time_get_month (values->date_start),
+                      g_date_time_get_year (values->date_start));
+      g_date_set_dmy (&new_day,
+                      g_date_time_get_day_of_month (start),
+                      g_date_time_get_month (start),
+                      g_date_time_get_year (start));
+
+      return g_date_time_add_days (values->date_end, g_date_days_between (&old_day, &new_day));
+    }
+
+  return g_date_time_add (values->date_end, g_date_time_difference (start, values->date_start));
+}
+
 /* The start_date_row widget has changed.  We need to sync it to the values and
  * adjust the other values based on it.
  */
@@ -201,12 +226,10 @@ gcal_event_schedule_set_start_date (const GcalEventSchedule *values, GDateTime *
 {
   GcalEventSchedule *copy = gcal_event_schedule_copy (values);
 
-  gcal_set_date_time (&copy->curr.date_start, start);
+  g_autoptr (GDateTime) end = get_moved_end (&values->curr, start);
 
-  if (g_date_time_compare (start, copy->curr.date_end) == 1)
-    {
-      gcal_set_date_time (&copy->curr.date_end, start);
-    }
+  gcal_set_date_time (&copy->curr.date_start, start);
+  gcal_set_date_time (&copy->curr.date_end, end);
 
   return copy;
 }
@@ -246,16 +269,10 @@ gcal_event_schedule_set_start_date_time (const GcalEventSchedule *values, GDateT
 {
   GcalEventSchedule *copy = gcal_event_schedule_copy (values);
 
+  g_autoptr (GDateTime) end = get_moved_end (&values->curr, start);
+
   gcal_set_date_time (&copy->curr.date_start, start);
-
-  if (g_date_time_compare (start, copy->curr.date_end) == 1)
-    {
-      GTimeZone *end_tz = g_date_time_get_timezone (copy->curr.date_end);
-      g_autoptr (GDateTime) new_end = g_date_time_add_hours (start, 1);
-      g_autoptr (GDateTime) new_end_in_end_tz = g_date_time_to_timezone (new_end, end_tz);
-
-      gcal_set_date_time (&copy->curr.date_end, new_end_in_end_tz);
-    }
+  gcal_set_date_time (&copy->curr.date_end, end);
 
   return copy;
 }
@@ -488,25 +505,78 @@ gcal_event_schedule_with_date_times (const char *start, const char *end, gboolea
 
 
 static void
-test_setting_start_date_after_end_date_resets_end_date (void)
+assert_start_moves_end (gboolean     all_day,
+                        const gchar *start,
+                        const gchar *end,
+                        const gchar *new_start,
+                        const gchar *expected_end)
 {
-  /* We start with
-   *   start = 10:00
-   *   end   = 11:00
-   *
-   * Then we set start to 12:00
-   *
-   * We want to test that end becomes 12:00 as well.
-   */
-  g_autoptr (GcalEventSchedule) values = gcal_event_schedule_with_date_times("20250303T10:00:00-06:00",
-                                                                             "20250303T11:00:00-06:00",
-                                                                             FALSE);
+  g_autoptr (GcalEventSchedule) values = gcal_event_schedule_with_date_times (start, end, all_day);
+  g_autoptr (GDateTime) new_start_date = g_date_time_new_from_iso8601 (new_start, NULL);
+  g_autoptr (GcalEventSchedule) new_values = NULL;
+  g_autofree gchar *new_end = NULL;
 
-  g_autoptr (GDateTime) two_hours_later = g_date_time_new_from_iso8601 ("20250303T12:00:00-06:00", NULL);
+  if (all_day)
+    new_values = gcal_event_schedule_set_start_date (values, new_start_date);
+  else
+    new_values = gcal_event_schedule_set_start_date_time (values, new_start_date);
 
-  g_autoptr (GcalEventSchedule) new_values = gcal_event_schedule_set_start_date (values, two_hours_later);
-  g_assert (g_date_time_equal (new_values->curr.date_start, two_hours_later));
-  g_assert (g_date_time_equal (new_values->curr.date_end, two_hours_later));
+  g_assert_true (g_date_time_equal (new_values->curr.date_start, new_start_date));
+
+  /* As text, because the end stays in its timezone too */
+  new_end = g_date_time_format_iso8601 (new_values->curr.date_end);
+  g_assert_cmpstr (new_end, ==, expected_end);
+}
+
+static void
+test_setting_start_moves_end (void)
+{
+  /* Later and earlier, within the event and past its end */
+  assert_start_moves_end (FALSE, "2025-03-03T10:00:00Z", "2025-03-03T11:30:00Z", "2025-03-03T10:15:00Z", "2025-03-03T11:45:00Z");
+  assert_start_moves_end (FALSE, "2025-03-03T10:00:00Z", "2025-03-03T11:30:00Z", "2025-03-03T14:00:00Z", "2025-03-03T15:30:00Z");
+  assert_start_moves_end (FALSE, "2025-03-03T10:00:00Z", "2025-03-03T11:30:00Z", "2025-03-03T08:00:00Z", "2025-03-03T09:30:00Z");
+  /* Over midnight, and to another day */
+  assert_start_moves_end (FALSE, "2025-03-03T10:00:00Z", "2025-03-03T11:30:00Z", "2025-03-03T23:00:00Z", "2025-03-04T00:30:00Z");
+  assert_start_moves_end (FALSE, "2025-03-03T22:00:00Z", "2025-03-04T08:00:00Z", "2025-02-28T22:00:00Z", "2025-03-01T08:00:00Z");
+}
+
+static void
+test_setting_start_moves_all_day_end (void)
+{
+  /* The end is the day after the last one. One day, and three */
+  assert_start_moves_end (TRUE, "2025-03-03T00:00:00Z", "2025-03-04T00:00:00Z", "2025-03-10T00:00:00Z", "2025-03-11T00:00:00Z");
+  assert_start_moves_end (TRUE, "2025-03-03T00:00:00Z", "2025-03-06T00:00:00Z", "2025-02-27T00:00:00Z", "2025-03-02T00:00:00Z");
+}
+
+static void
+test_setting_start_moves_all_day_end_in_whole_days (void)
+{
+  /* In Berlin, March 30, 2025 has 23 hours */
+  g_autoptr (GTimeZone) berlin = g_time_zone_new_identifier ("Europe/Berlin");
+  g_autoptr (GcalEventSchedule) values = NULL;
+  g_autoptr (GcalEventSchedule) new_values = NULL;
+  g_autoptr (GDateTime) start = NULL;
+  g_autoptr (GDateTime) end = NULL;
+  g_autoptr (GDateTime) new_start = NULL;
+  g_autoptr (GDateTime) expected_end = NULL;
+
+  if (!berlin)
+    {
+      g_test_skip ("No timezone data");
+      return;
+    }
+
+  start = g_date_time_new (berlin, 2025, 3, 29, 0, 0, 0);
+  end = g_date_time_new (berlin, 2025, 3, 30, 0, 0, 0);
+  new_start = g_date_time_new (berlin, 2025, 3, 30, 0, 0, 0);
+  expected_end = g_date_time_new (berlin, 2025, 3, 31, 0, 0, 0);
+
+  values = gcal_event_schedule_with_date_times ("2025-03-29T00:00:00Z", "2025-03-30T00:00:00Z", TRUE);
+  gcal_set_date_time (&values->curr.date_start, start);
+  gcal_set_date_time (&values->curr.date_end, end);
+
+  new_values = gcal_event_schedule_set_start_date (values, new_start);
+  g_assert_true (g_date_time_equal (new_values->curr.date_end, expected_end));
 }
 
 static void
@@ -540,7 +610,7 @@ test_setting_start_datetime_preserves_end_timezone (void)
    *
    * Set the start date to 11:30, UTC-6
    *
-   * End date should be 13:30, UTC-5 (i.e. end_date was set to the same as start_date, but in a different tz)
+   * End date should be 13:00, UTC-5 (i.e. the event still is 30 minutes long, and its end in the same timezone)
    *
    * (imagine driving for one hour while crossing timezones)
    */
@@ -550,12 +620,13 @@ test_setting_start_datetime_preserves_end_timezone (void)
   g_assert (g_date_time_compare (values->curr.date_start, values->curr.date_end) == -1);
 
   g_autoptr (GDateTime) new_start = g_date_time_new_from_iso8601 ("20250303T11:30:00-06:00", NULL);
-  g_autoptr (GDateTime) expected_end = g_date_time_new_from_iso8601 ("20250303T13:30:00-05:00", NULL);
+  g_autoptr (GDateTime) expected_end = g_date_time_new_from_iso8601 ("20250303T13:00:00-05:00", NULL);
 
   g_autoptr (GcalEventSchedule) new_values = gcal_event_schedule_set_start_date_time (values, new_start);
   g_assert (g_date_time_equal (new_values->curr.date_start, new_start));
 
   g_assert (g_date_time_equal (new_values->curr.date_end, expected_end));
+  g_assert_cmpint (g_date_time_get_utc_offset (new_values->curr.date_end), ==, g_date_time_get_utc_offset (expected_end));
 }
 
 static void
@@ -663,8 +734,12 @@ test_recur_changes_limit_type_to_until (void)
 void
 gcal_event_schedule_add_tests (void)
 {
-  g_test_add_func ("/event_editor/event_schedule/setting_start_date_after_end_date_resets_end_date",
-                   test_setting_start_date_after_end_date_resets_end_date);
+  g_test_add_func ("/event_editor/event_schedule/setting_start_moves_end",
+                   test_setting_start_moves_end);
+  g_test_add_func ("/event_editor/event_schedule/setting_start_moves_all_day_end",
+                   test_setting_start_moves_all_day_end);
+  g_test_add_func ("/event_editor/event_schedule/setting_start_moves_all_day_end_in_whole_days",
+                   test_setting_start_moves_all_day_end_in_whole_days);
   g_test_add_func ("/event_editor/event_schedule/setting_end_date_before_start_date_resets_start_date",
                    test_setting_end_date_before_start_date_resets_start_date);
   g_test_add_func ("/event_editor/event_schedule/setting_start_datetime_preserves_end_timezone",
