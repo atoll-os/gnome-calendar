@@ -129,7 +129,7 @@ set_writable (GcalEventEditorDialog *self,
   else if (self->event_is_new)
     label = _("_Add");
   else
-    label = _("_Save");
+    label = dgettext ("gtk40", "_Save"); /* GTK has the word in more languages */
 
   gtk_button_set_label (GTK_BUTTON (self->done_button), label);
 
