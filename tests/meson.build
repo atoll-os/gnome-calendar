@@ -46,6 +46,7 @@ tests = [
   'server',
   'time-sheet',
   'utils',
+  'window',
   'event-attendee',
 ]
 
