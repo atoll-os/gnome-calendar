@@ -73,6 +73,8 @@ template $GcalEventDetailsPage: Adw.NavigationPage {
               wrap: true;
               wrap-mode: word_char;
               selectable: true;
+              /* A finger that taps it or swipes over it would give it the focus, and with that a text cursor */
+              focusable: false;
 
               accessibility {
                 level: 1;

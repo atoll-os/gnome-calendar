@@ -32,10 +32,14 @@ Every commit is written so that it could go upstream; offering one there is done
 | window: Short month for large text when narrow | Atoll | carried |
 | window: Search in a row of its own when narrow | Atoll | carried |
 | window: Main menu as a sheet when narrow | Atoll | carried; needs Priel |
-| window: Header buttons that look as usual | Atoll | goes when [Priel](https://github.com/atoll-os/priel/issues/50) has them |
+| window: Header buttons that look as usual | Atoll | can be squashed into "Header buttons with the class of Priel", which replaces it |
 | event-editor: Say "Add" for a new event | Atoll | carried; for wide windows too |
 | tests: Skip the details page without a display | Atoll | carried |
 | Update German translation | Atoll | carried |
+| window: Header buttons with the class of Priel | Atoll | carried; needs Priel |
+| window: The name of the month for a finger | Atoll | goes when [Priel](https://github.com/atoll-os/priel/issues/59) has it; needs Priel |
+| event-editor: No text cursor in the title | Atoll | carried; for wide windows too |
+| event-editor: Translate the close button | Atoll | goes when libadwaita looks the word up in its own translations |
 | docs: Describe Atoll's changes | Atoll | stays here |
 
 What they change and why is in [docs/atoll-mobile.md](docs/atoll-mobile.md).
@@ -62,9 +66,10 @@ the start, and places with spaces in the address of the map.
 
 ## Priel
 
-The time picker is `PrielTimePicker`, from version 0.0.7 on. The feature `priel` of meson is `auto`: without the library
+Version 0.0.9 or later. The time picker is `PrielTimePicker`. The feature `priel` of meson is `auto`: without the library
 the sheet has keys for the hours and minutes instead. A package passes `-Dpriel=enabled`, so that a missing library stops
-the build. The main menu of a narrow window is `PrielMenuSheet`; without the library it stays a popover. The two sheets are `gcal-time-sheet-priel.c` and `gcal-time-sheet.c`; one of them is built.
+the build. The main menu of a narrow window is `PrielMenuSheet`; without the library it stays a popover. The buttons in the
+header bars get 44 px from its class `priel-touch`; without the library they have GNOME's 34 px. The two sheets are `gcal-time-sheet-priel.c` and `gcal-time-sheet.c`; one of them is built.
 
 ## Tests
 
@@ -72,5 +77,7 @@ the build. The main menu of a narrow window is `PrielMenuSheet`; without the lib
 keyboard focus while a page slides), `test-event-details` (the texts on the page of an event, and that a label takes
 the notes as online calendars write them), `test-time-sheet` (typing into the picker, 12 and 24 hours, Enter; or the
 keys, without Priel), `test-deleted-items` (Undo brings back all, nothing is final while its button shows, a window that
-closes), `test-search-row` (the entry of a narrow window), cases in `test-internals` for the end that moves with the start and one in `test-utils` for the
+closes), `test-search-row` (the entry of a narrow window), `test-window` (the size of the header buttons and of the month's name while the
+window turns narrow and wide, no cursor in the title of an event, the word on the close button; the last one needs the
+locale `de_DE.UTF-8` or `en_US.UTF-8`), cases in `test-internals` for the end that moves with the start and one in `test-utils` for the
 map. What needs a display is skipped without one.

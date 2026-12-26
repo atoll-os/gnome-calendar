@@ -121,6 +121,11 @@ template $GcalWindow: Adw.ApplicationWindow {
   }
 
   Adw.ToastOverlay overlay {
+    /* Header bar buttons for a finger. The breakpoints for wider windows take it away */
+    styles [
+      "priel-touch",
+    ]
+
     $GcalDropOverlay drop_overlay {
       overlayed: Adw.StatusPage drop_status_page {
         title: _("Drop Event Files to Import");
@@ -368,7 +373,11 @@ template $GcalWindow: Adw.ApplicationWindow {
 
   notify::current-breakpoint => $on_breakpoint_changed(template) not-swapped;
 
-  Adw.Breakpoint {
+  Adw.Breakpoint wide_breakpoint {
+    condition ("min-width: 1000.1sp")
+  }
+
+  Adw.Breakpoint medium_breakpoint {
     condition ("max-width: 1000sp")
 
     setters {

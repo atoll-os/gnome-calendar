@@ -108,6 +108,8 @@ struct _GcalWindow
   AdwViewStackPage       *agenda_page;
   GtkWidget              *header_bar;
   AdwToastOverlay        *overlay;
+  AdwBreakpoint          *wide_breakpoint;
+  AdwBreakpoint          *medium_breakpoint;
   AdwToastOverlay        *views_overlay;
   AdwViewStack           *views_stack;
   GtkWidget              *week_view;
@@ -906,6 +908,39 @@ set_new_event_mode (GcalWindow *window,
   GCAL_EXIT;
 }
 
+#ifdef HAVE_PRIEL
+/* A dialog is beside the widget of the window that has the class, and some are kept for the next time */
+static void
+update_dialog_buttons (GcalWindow *self)
+{
+  AdwDialog *dialog = adw_application_window_get_visible_dialog (ADW_APPLICATION_WINDOW (self));
+
+  if (!dialog)
+    return;
+
+  if (self->narrow)
+    gtk_widget_add_css_class (GTK_WIDGET (dialog), "priel-touch");
+  else
+    gtk_widget_remove_css_class (GTK_WIDGET (dialog), "priel-touch");
+}
+
+/* Blueprint has no value for a list of classes. "wide" has no style, but the list must not be empty */
+static void
+remove_touch_class_when_wide (GcalWindow *self)
+{
+  AdwBreakpoint *breakpoints[] = { self->wide_breakpoint, self->medium_breakpoint };
+
+  for (size_t i = 0; i < G_N_ELEMENTS (breakpoints); i++)
+    {
+      g_auto (GValue) classes = G_VALUE_INIT;
+
+      g_value_init (&classes, G_TYPE_STRV);
+      g_value_set_boxed (&classes, (const gchar *[]) { "wide", NULL });
+      adw_breakpoint_add_setter (breakpoints[i], G_OBJECT (self->overlay), "css-classes", &classes);
+    }
+}
+#endif
+
 static void
 set_narrow (GcalWindow *self,
             gboolean    narrow)
@@ -923,6 +958,10 @@ set_narrow (GcalWindow *self,
     gtk_widget_add_css_class (GTK_WIDGET (self), "narrow-window");
   else
     gtk_widget_remove_css_class (GTK_WIDGET (self), "narrow-window");
+
+#ifdef HAVE_PRIEL
+  update_dialog_buttons (self);
+#endif
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_NARROW]);
 }
@@ -1545,10 +1584,12 @@ gcal_window_class_init (GcalWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, event_editor);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, calendar_management);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, header_bar);
+  gtk_widget_class_bind_template_child (widget_class, GcalWindow, medium_breakpoint);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, menu_button);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, month_view);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, quick_add_popover);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, overlay);
+  gtk_widget_class_bind_template_child (widget_class, GcalWindow, wide_breakpoint);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, views_overlay);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, split_view);
   gtk_widget_class_bind_template_child (widget_class, GcalWindow, sync_indicator);
@@ -1633,6 +1674,9 @@ gcal_window_init (GcalWindow *self)
   /* The button lets go of it while the window is narrow */
   g_object_ref (self->win_menu);
   gtk_menu_button_set_create_popup_func (GTK_MENU_BUTTON (self->menu_button), create_main_menu_cb, self, NULL);
+
+  remove_touch_class_when_wide (self);
+  g_signal_connect (self, "notify::visible-dialog", G_CALLBACK (update_dialog_buttons), NULL);
 #endif
 
   /* devel styling */

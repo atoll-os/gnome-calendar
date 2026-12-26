@@ -79,6 +79,12 @@ struct _GcalEventEditorDialog
   gboolean          writable;
 };
 
+/* libadwaita 1.10 looks for the name of the close button of a dialog in the translations of the app */
+G_GNUC_UNUSED static const gchar * const close_button_strings[] = {
+  N_("Close"),
+  N_("Close the window"),
+};
+
 G_DEFINE_TYPE (GcalEventEditorDialog, gcal_event_editor_dialog, ADW_TYPE_DIALOG)
 
 enum

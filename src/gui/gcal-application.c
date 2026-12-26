@@ -33,6 +33,10 @@
 #include <gio/gio.h>
 #include <glib/gi18n.h>
 
+#ifdef HAVE_PRIEL
+#include <priel.h>
+#endif
+
 struct _GcalApplication
 {
   AdwApplication      parent;
@@ -376,6 +380,11 @@ gcal_application_startup (GApplication *app)
                                    app);
 
   G_APPLICATION_CLASS (gcal_application_parent_class)->startup (app);
+
+#ifdef HAVE_PRIEL
+  /* The header bars use its style before there is a widget of it */
+  priel_init ();
+#endif
 
   /* We're assuming the application is called as a service only by the shell search system */
   if ((g_application_get_flags (app) & G_APPLICATION_IS_SERVICE) != 0)

@@ -615,8 +615,6 @@ gcal_event_details_page_dispose (GObject *object)
   g_clear_object (&self->event);
   g_clear_pointer (&self->meeting_url, g_free);
 
-  gtk_widget_dispose_template (GTK_WIDGET (self), GCAL_TYPE_EVENT_DETAILS_PAGE);
-
   G_OBJECT_CLASS (gcal_event_details_page_parent_class)->dispose (object);
 }
 

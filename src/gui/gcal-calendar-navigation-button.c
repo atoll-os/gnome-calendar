@@ -20,6 +20,8 @@
 
 #define G_LOG_DOMAIN "GcalCalendarNavigationButton"
 
+#include "config.h"
+
 #include <glib/gi18n.h>
 
 #include "gcal-calendar-navigation-button.h"
@@ -193,6 +195,10 @@ static void
 gcal_calendar_navigation_button_init (GcalCalendarNavigationButton *self)
 {
   gtk_widget_init_template (GTK_WIDGET (self));
+
+#ifdef HAVE_PRIEL
+  gtk_widget_add_css_class (GTK_WIDGET (self->button), "touch-title");
+#endif
 
   g_signal_connect_object (gtk_widget_get_settings (GTK_WIDGET (self)), "notify::gtk-xft-dpi",
                            G_CALLBACK (update_label), self, G_CONNECT_SWAPPED);
