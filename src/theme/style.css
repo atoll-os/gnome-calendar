@@ -640,6 +640,21 @@ window.narrow-window toolbarview > .bottom-bar actionbar button {
   min-width: 38px;
 }
 
+/* 44px to touch, 34px to see, for the name of the month in the middle of the header bar.
+   goes when Priel has it: atoll-os/priel#59 */
+.priel-touch headerbar menubutton.touch-title > button {
+  padding: 0;
+  margin: -5px -3px;
+  border: 5px solid transparent;
+  border-radius: 14px;
+  background-clip: padding-box;
+  outline-offset: -1px;
+}
+
+.priel-touch headerbar menubutton.touch-title > button:focus:focus-visible {
+  outline-offset: -7px;
+}
+
 /* The search has a row of its own there */
 searchbutton.always-open entry {
   min-height: 44px;

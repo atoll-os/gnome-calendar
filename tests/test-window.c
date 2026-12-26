@@ -103,19 +103,7 @@ find_header_bar (GtkWidget *widget)
   return g_ptr_array_index (bars, bars->len - 1);
 }
 
-/* The title is not in one of the boxes at the ends */
-static gboolean
-is_at_an_end (GtkWidget *widget)
-{
-  for (; widget && !ADW_IS_HEADER_BAR (widget); widget = gtk_widget_get_parent (widget))
-    {
-      if (GTK_IS_BOX (widget) && (gtk_widget_has_css_class (widget, "start") || gtk_widget_has_css_class (widget, "end")))
-        return TRUE;
-    }
-
-  return FALSE;
-}
-
+/* At the ends of the header bar, and the name of the month in the middle */
 static void
 assert_buttons (GtkWidget *widget,
                 gint       size)
@@ -129,9 +117,6 @@ assert_buttons (GtkWidget *widget,
     {
       GtkWidget *button = g_ptr_array_index (buttons, i);
       graphene_rect_t bounds;
-
-      if (!is_at_an_end (button))
-        continue;
 
       g_assert_true (gtk_widget_compute_bounds (button, button, &bounds));
       g_test_message ("%d px: %s of %g × %g px",
