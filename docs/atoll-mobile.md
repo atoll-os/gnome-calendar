@@ -32,8 +32,8 @@ pixel for pixel, light and dark.
 
 Targets are at least 44 px high; the buttons at the ends of a header bar are painted 34 px high, as in other
 apps, and get the rest from the class `priel-touch`. The button with the name of the month is in the middle of the bar,
-where the class does not reach; it has 34 px. The month, the
-sheets and the editor fit at 150 % text size, where the header bar has the short name of the month, and are mirrored for
+where the class does not reach, so it has a rule of its own until [Priel](https://github.com/atoll-os/priel/issues/59)
+has one. The month, the sheets and the editor fit at 150 % text size, where the header bar has the short name of the month, and are mirrored for
 languages that are written from right to left.
 
 For wide windows too: events that are deleted in a row share one message, and Undo brings back all of them. They are
