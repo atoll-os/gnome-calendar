@@ -1917,6 +1917,15 @@ msgid_plural "%1$s, %2$u events"
 msgstr[0] "%1$s, %2$u Termin"
 msgstr[1] "%1$s, %2$u Termine"
 
+#. libadwaita 1.10 looks for the name of the close button of a dialog in the translations of the app
+#: src/gui/event-editor/gcal-event-editor-dialog.c
+msgid "Close"
+msgstr "Schließen"
+
+#: src/gui/event-editor/gcal-event-editor-dialog.c
+msgid "Close the window"
+msgstr "Fenster schließen"
+
 #, c-format
 #~ msgid "Previous %1$s"
 #~ msgstr "Vorheriges %1$s"
