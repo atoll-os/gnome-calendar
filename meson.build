@@ -172,8 +172,8 @@ gio_dep = dependency('gio-2.0', version: '>= 2.58.0')
 gweather_dep = dependency('gweather4')
 geoclue_dep = dependency('libgeoclue-2.0', version: '>=2.4')
 
-# the first version whose time picker can press the default button with Enter
-priel_dep = dependency('priel-0', version: '>= 0.0.7', required: get_option('priel'))
+# the first version with header bar buttons for a finger
+priel_dep = dependency('priel-0', version: '>= 0.0.9', required: get_option('priel'))
 config_h.set('HAVE_PRIEL', priel_dep.found(), description: 'Define to 1 if the Priel widgets are available')
 m_dep = cc.find_library('m')
 

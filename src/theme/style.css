@@ -640,33 +640,6 @@ window.narrow-window toolbarview > .bottom-bar actionbar button {
   min-width: 38px;
 }
 
-/* 44px to touch, 34px to see: the border is not painted, but a part of the button */
-window.narrow-window headerbar button {
-  min-height: 34px;
-  padding-top: 0;
-  padding-bottom: 0;
-  border: 5px solid transparent;
-  border-radius: 14px;
-  background-clip: padding-box;
-  margin: -5px -3px;
-  outline-offset: -7px;
-}
-
-window.narrow-window headerbar button.image-button,
-window.narrow-window headerbar menubutton > button {
-  min-width: 34px;
-  padding: 0;
-}
-
-window.narrow-window headerbar windowcontrols > button.image-button {
-  /* The rest is padding: as a least width it would make the circle in a sheet
-     as large as the button */
-  min-width: 24px;
-  min-height: 24px;
-  padding: 10px;
-  border: none;
-}
-
 /* The search has a row of its own there */
 searchbutton.always-open entry {
   min-height: 44px;
